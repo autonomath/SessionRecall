@@ -45,6 +45,21 @@ CHANGELOG already records it. The `##` sections are areas of the codebase, not p
 
 ---
 
+## Quota Meter
+
+### Establish Antigravity desktop conversation ownership and quota attribution
+> **partial** · sev: med · urg: low · verified 2026-12-03
+
+- **What:** Quota Meter shows per-session CLI pace measured from newly observed usage. Desktop conversation presence and per-session quota attribution still require evidence.
+- **Where:** [Live probe notes and fixtures](../AgentSessionsTests/Fixtures/AntigravityLiveSessions/README.md), [bounded transcript reader](../AgentSessions/Telemetry/AntigravityRecentUsageReader.swift).
+- **Why deferred:** In a CLI probe, the planner row carried the user input timestamp and arrived roughly four seconds later, with the final response. The idle desktop backend held 71 conversation databases open and retained the new conversation's handle through the first post-response sample.
+- **Quota check:** A 15-minute idle control reproduced the exact Gemini balance changes seen around the earlier 14,100-token test turn. Weekly moved by 0.06566644 percentage points and 5h by 0.26265979, with fixed reset timestamps and no local transcript changes. The control skipped the matched turn. Neither window supplied a calibration factor.
+- **CLI account scope:** The CLI status hook carried the signed-in account, exact resumed conversation ID, selected model, and all four quota buckets together. The reported transcript path did not resolve to the existing log. The hook did not supply when the provider observed the balances or a per-conversation debit.
+- **Alternate sources:** Refreshed desktop Settings matched the same account's CLI quota at whole-percent precision. Explicit interactive `/usage` still returned both Gemini balance pairs during a six-sample idle control with no transcript changes. The examined public contracts and local transcript fields exposed no per-conversation baseline debit.
+- **Reference estimates:** Quota Meter applies the Sonnet holdout calibration and the Gemini Neon spot-check as separate pool references through the pricing manifest. Observed CLI tokens are the only session input. Actual debit by plan and model family still needs broader evidence.
+- **Risk if wrong:** Start timestamps used as completion times misstate hourly rates. A backend handle alone can put an idle or unrelated conversation in the live list.
+- **To close:** Verify an exact desktop turn signal before showing desktop activity. For account-pool attribution, validate account-to-transcript joins, model-to-pool mapping, and reproducible usage-to-balance changes for each pool and window.
+
 ## Search and Transcript Integrity
 
 ### Align bounded OpenCode legacy search with shared-store ownership
@@ -383,11 +398,19 @@ CHANGELOG already records it. The `##` sections are areas of the codebase, not p
 - **To close:** verify units and coverage, then test attribution across repeated item IDs and streaming chunks.
 
 ### Recent model prices still missing a reliable historical rate
-> **open** · sev: med · urg: low · verified 2026-11-17
+> **open** · sev: med · urg: low · verified 2026-12-01
 
-- **What:** `big-pickle` is a free OpenCode stealth model with no disclosed API-equivalent rate. OpenRouter's `~anthropic/claude-fable-latest` can point to different generations, so alias-only logs cannot recover the billed model. Direct DeepSeek `deepseek-flash` has daily peak and off-peak rates that the manifest's date-based periods cannot express.
+- **What:** `big-pickle` is a free OpenCode stealth model with no disclosed API-equivalent rate. OpenRouter's `~anthropic/claude-fable-latest` can point to different generations, so alias-only logs cannot recover the billed model. Direct DeepSeek `deepseek-flash` has daily peak and off-peak rates that the manifest's date-based periods cannot express. Antigravity's `MODEL_PLACEHOLDER_M533` has no confirmed model identity.
 - **Covered:** OpenCode's V4.1 Flash route has a published fixed rate and the Nemotron 3.5 Super VL model has a published OpenRouter list rate. Manifest 2026111701 uses those rates for the corresponding free routes, with the free-route label preserved.
 - **To close:** recover concrete response model IDs for moving aliases, or add tariff support with provider timezone and calendar boundary tests. Keep stealth models without a published estimate unavailable. [OpenRouter alias](https://openrouter.ai/~anthropic/claude-fable-latest/) · [OpenCode rates](https://opencode.ai/docs/console/models) · [DeepSeek rates](https://api-docs.deepseek.com/quick_start/pricing/)
+
+### Session provenance and Kimi response attribution
+> **open** · sev: low · urg: low · verified 2026-12-01
+
+- **Claude Code:** the six-session sweep sample recorded 2,174 `data-flow-records` across five sessions and six `derived-from` records across three. The [Claude parser](../AgentSessions/Services/ClaudeSessionParser.swift) retains them as metadata. Check which MCP tool sources or related sessions can be mapped reliably before showing a label or a link.
+- **Codex:** `session_meta.payload.history_base` and `attached_thread` occurred during the full-store fixture rebuild. Verify the referenced thread and range against production discovery before proposing an attachment or inherited-history link.
+- **Kimi:** a native 2.8.1 probe reported `turn.ended.replyModel` and `modelSteps` once. [Usage attribution](../AgentSessions/Telemetry/KimiTelemetryAccumulator.swift) reads the model from `usage.record` and falls back to the configuration timeline. Compare request, reply and usage models across more sessions before using turn-level data for cost attribution.
+- **To close:** collect redacted evidence with a resolvable origin or a request/reply disagreement and test the mapping before changing transcript links or price attribution.
 
 ### Explain nil telemetry in the real-session replay
 > **partial** · sev: low · urg: low · verified 2026-11-02
@@ -926,19 +949,7 @@ CHANGELOG already records it. The `##` sections are areas of the codebase, not p
   produce a session; then bump OpenClaw from that evidence.
 
 ### Re-check GPT-5.6 Sol promotional pricing after 2026-11-21
-> **open** · sev: med · urg: high · verified 2026-10-27
-
-- **What:** OpenAI's pricing page says GPT-5.6 Sol's promotional pricing is available
-  "at least through November 21, 2026". The `gpt-5.6-sol`, `gpt-5.6` and
-  `codex-auto-review` rows ($4 / $0.40 / $20, $5 cache write) carry the promo rate.
-- **Where:** [docs/prices-v2.json](prices-v2.json), [docs/prices.json](prices.json),
-  `RunwayPriceTable.bundledJSON`.
-- **Why deferred:** the end date is not fixed; the rate is correct today.
-- **Risk if wrong:** if the promo ends and the rate rises, Sol and auto-review `$`
-  understates cost with no failing check.
-- **To close:** on or after 2026-11-22, compare the Sol row with
-  developers.openai.com/api/docs/pricing. If it changed, edit all three tables, raise
-  `sequence`, and add a `periods` entry from the change date (see the Gemini rows).
+> **done** · 2026-12-01 · manifest 2026120101 and `testBundledSolRatesPreserveThePromotionAndRestoreListPricing`
 
 ### Watch list from the 2026-10-27 format sweep
 > **open** · sev: low · urg: low · verified 2026-10-27

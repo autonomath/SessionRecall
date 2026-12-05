@@ -45,6 +45,8 @@ enum HUDLimitsContentHeight {
 enum HUDLimitsSavedFrame {
     /// AppKit autosave name of the Quota Meter window's frame.
     static let autosaveName = "AgentCockpitHUDWindow.limits"
+    static let toolbarHeight: CGFloat = 45
+    static let disabledCalloutHeight: CGFloat = 56
 
     /// The frame AppKit saved for the Quota Meter window, if any.
     static func saved(in defaults: UserDefaults = .standard) -> CGRect? {
@@ -54,21 +56,36 @@ enum HUDLimitsSavedFrame {
     /// Reads AppKit's saved frame string: "x y width height", then the screen's frame.
     static func parse(_ saved: String?) -> CGRect? {
         guard let saved else { return nil }
-        let numbers = saved.split(separator: " ").compactMap { Double($0) }
-        guard numbers.count >= 4, numbers[2] > 0, numbers[3] > 0 else { return nil }
-        return CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
+        let fields = saved.split(whereSeparator: \.isWhitespace)
+        guard fields.count >= 4,
+              let x = Double(fields[0]), x.isFinite,
+              let y = Double(fields[1]), y.isFinite,
+              let width = Double(fields[2]), width.isFinite, width > 0,
+              let height = Double(fields[3]), height.isFinite, height > 0,
+              (y + height).isFinite else { return nil }
+        return CGRect(x: x, y: y, width: width, height: height)
     }
 
-    /// The saved top-left corner with the given size, kept inside the visible frame that
-    /// holds the corner. Nil when the corner is on no screen.
-    static func restoredFrame(saved: CGRect, size: CGSize, visibleFrames: [CGRect]) -> CGRect? {
-        let left = saved.minX
-        let top = saved.maxY
-        guard let screen = visibleFrames.first(where: {
-            left >= $0.minX && left <= $0.maxX && top >= $0.minY && top <= $0.maxY
-        }) else { return nil }
-        let x = max(screen.minX, min(left, screen.maxX - size.width))
-        let clampedTop = min(screen.maxY, max(top, screen.minY + size.height))
+    static func restoredFrame(saved: CGRect, size: CGSize) -> CGRect? {
+        guard let screen = QuotaMeterPlacementResolver.targetScreen(
+            for: placementFrame(saved), screens: NSScreen.screens, frame: \.frame
+        ) else { return nil }
+        return restoredFrame(saved: saved, size: size, visibleFrame: screen.visibleFrame)
+    }
+
+    static func placementFrame(_ saved: CGRect) -> QuotaMeterPlacementResolver.SavedFrame {
+        let maxWidth = HUDLimitsColumnLayout.compactContentWidth(enlarged: true)
+        let maxHeight = HUDLimitsContentHeight.maximum + toolbarHeight + disabledCalloutHeight
+        // AppKit serializes the autosaved frame in whole points.
+        if saved.width > ceil(maxWidth) || saved.height > ceil(maxHeight) {
+            return .oversized(saved)
+        }
+        return .window(saved)
+    }
+
+    static func restoredFrame(saved: CGRect, size: CGSize, visibleFrame: CGRect) -> CGRect {
+        let x = max(visibleFrame.minX, min(saved.minX, visibleFrame.maxX - size.width))
+        let clampedTop = min(visibleFrame.maxY, max(saved.maxY, visibleFrame.minY + size.height))
         return CGRect(x: x, y: clampedTop - size.height, width: size.width, height: size.height)
     }
 }
@@ -131,11 +148,15 @@ final class QuotaMeterWindowController: NSObject, NSWindowDelegate {
         window.identifier = NSUserInterfaceItemIdentifier(AppWindowRouter.cockpitWindowIdentifier)
         window.title = "Quota Meter"
         window.isReleasedWhenClosed = false
+        window.isRestorable = false
         window.delegate = self
+        if #unavailable(macOS 15.0) {
+            window.isMovableByWindowBackground = true
+        }
         // The hosting view sits inside a plain container: as the window's content view it
         // resizes the window itself (`updateAnimatedWindowSize`), even with `sizingOptions`
         // empty, and that is the loop above.
-        let host = NSHostingView(rootView: makeRootView())
+        let host = NSHostingView(rootView: draggableContent(makeRootView()))
         host.sizingOptions = []
         let container = NSView(frame: NSRect(origin: .zero, size: window.contentLayoutRect.size))
         host.frame = container.bounds
@@ -146,8 +167,7 @@ final class QuotaMeterWindowController: NSObject, NSWindowDelegate {
         if let saved = HUDLimitsSavedFrame.saved(),
            let frame = HUDLimitsSavedFrame.restoredFrame(
                saved: saved,
-               size: window.frame.size,
-               visibleFrames: NSScreen.screens.map(\.visibleFrame)
+               size: window.frame.size
            ) {
             window.setFrame(frame, display: false)
         } else {
@@ -162,6 +182,43 @@ final class QuotaMeterWindowController: NSObject, NSWindowDelegate {
         // Removing the content runs SwiftUI's onDisappear, as closing the scene window did.
         closing.contentView = nil
         window = nil
+    }
+
+    @ViewBuilder
+    private func draggableContent(_ content: AnyView) -> some View {
+        // The titleless window's background is covered by the hosting view.
+        if #available(macOS 15.0, *) {
+            content
+                .contentShape(Rectangle())
+                .gesture(WindowDragGesture())
+                .allowsWindowActivationEvents()
+        } else {
+            content.overlay(alignment: .leading) {
+                // Use the meter's existing left padding so controls keep their clicks.
+                QuotaMeterDragMargin().frame(width: 10)
+            }
+        }
+    }
+}
+
+private struct QuotaMeterDragMargin: NSViewRepresentable {
+    func makeNSView(context: Context) -> DragView { DragView() }
+    func updateNSView(_ nsView: DragView, context: Context) {}
+
+    final class DragView: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            // Let the meter's right-click catcher receive secondary clicks.
+            guard let event = NSApp.currentEvent,
+                  event.type == .leftMouseDown,
+                  !event.modifierFlags.contains(.control) else { return nil }
+            return super.hitTest(point)
+        }
+
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func mouseDown(with event: NSEvent) {
+            window?.performDrag(with: event)
+        }
     }
 }
 
@@ -265,8 +322,6 @@ struct AgentCockpitHUDWindowConfigurator: NSViewRepresentable {
         private let limitsAutosaveName = HUDLimitsSavedFrame.autosaveName
         private let limitsMinimumWidth: CGFloat = 220
         private let limitsDefaultFrameWidth: CGFloat = 380
-        private let compactHeaderHeight: CGFloat = 44.5
-        private let compactDisabledCalloutHeight: CGFloat = 56
         /// Which edge the last Quota Meter *growth* pinned, so the matching
         /// shrink can release the same one. See `HUDLimitsResizeAnchor`.
         private var lastLimitsGrowAnchoredTop: Bool = true
@@ -354,8 +409,6 @@ struct AgentCockpitHUDWindowConfigurator: NSViewRepresentable {
                 window.identifier = NSUserInterfaceItemIdentifier("AgentCockpit")
             }
 
-            window.isMovableByWindowBackground = true
-            window.isRestorable = true
             window.resizeIncrements = NSSize(width: 1, height: 1)
             window.contentResizeIncrements = NSSize(width: 1, height: 1)
 
@@ -496,8 +549,7 @@ struct AgentCockpitHUDWindowConfigurator: NSViewRepresentable {
             if let saved,
                let frame = HUDLimitsSavedFrame.restoredFrame(
                    saved: saved,
-                   size: window.minSize,
-                   visibleFrames: NSScreen.screens.map(\.visibleFrame)
+                   size: window.minSize
                ) {
                 pendingFrameWorkItem?.cancel()
                 window.setFrame(frame, display: true)
@@ -520,9 +572,9 @@ struct AgentCockpitHUDWindowConfigurator: NSViewRepresentable {
                                         includesDisabledCallout: Bool,
                                         includesToolbar: Bool) -> CGFloat {
             let chromeHeight = max(window.frame.height - window.contentLayoutRect.height, 0)
-            let calloutHeight = includesDisabledCallout ? compactDisabledCalloutHeight : 0
+            let calloutHeight = includesDisabledCallout ? HUDLimitsSavedFrame.disabledCalloutHeight : 0
             let clampedContentHeight = HUDLimitsContentHeight.clamped(contentHeight)
-            return (includesToolbar ? compactHeaderHeight + 0.5 : 0)
+            return (includesToolbar ? HUDLimitsSavedFrame.toolbarHeight : 0)
                 + clampedContentHeight
                 + calloutHeight
                 + chromeHeight

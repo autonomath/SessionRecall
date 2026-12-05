@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## SessionRecall 1.2 - 2026-12-04
+
+- Updated the Agent Sessions base to 8.0. Antigravity Desktop and CLI conversations appear in Sessions with their project folders, generated titles and child sessions, and the Quota Meter can show Antigravity's 5-hour and weekly balances for Gemini and Other, with Session Runway for active CLI sessions. Also includes 7.0.2's newer session formats and price updates. SessionRecall keeps its passage search and history rail, and the existing index is used as it is.
+- You can drag the Desktop Quota Meter to move it again, including while pinned. SessionRecall now uses Agent Sessions' version of the Quota Meter fix, which started from SessionRecall's.
+- The pointer turns back into an arrow when it leaves transcript text.
+
 ## SessionRecall 1.1.1 - 2026-11-25
 
 - Fixed a crash when moving the Quota Meter from Notch to Desktop or reopening it at launch.
@@ -36,6 +42,34 @@ All notable changes to this project will be documented in this file.
 - **Prompts from newer Codex builds are searchable again.** Codex messages tagged with only a turn id were treated as hidden context, so their prompts were neither searchable nor counted as typed. A delegated chat's brief also counts as its prompt now.
 - **Archived and deleted sessions leave the index.** When Codex moved a session to `archived_sessions`, the old path stayed in the index database forever. Rows of files that are gone are now removed, unless their folder is missing too (an unmounted drive).
 - **Opening a search result lands on the match in long chats and chats still being written.** A long chat first shows its last part while the rest loads, and a chat being written can be a few seconds behind what search read. The jump to the match ran on what was loaded, so the match was counted (1/1) but never shown. The jump now waits for the whole chat, or for the new text to arrive, and turns Tools on when the match is in tool output. A jump that turned Tools on is no longer pulled back to the end of the chat a moment later.
+
+## [8.0] - 2026-12-03
+
+### Highlights
+
+- **See which Antigravity session is using your quota.** Quota Meter shows 5-hour and weekly account balances and reset times for Gemini and Other. Claude and GPT models inside Antigravity use the Other pool. Turn on **Enable Antigravity tracking** in Settings → Usage Tracking.
+- **Follow Gemini and Claude side by side.** Session Runway groups active Antigravity CLI sessions by their current model and shows estimated quota burn, tokens per hour, or estimated API-equivalent cost per hour. It reads local transcripts and requires no CLI hooks.
+- **Find Antigravity conversations by project.** Sessions uses saved project folders and generated titles when available. Child sessions appear beneath their parent. Open Antigravity Desktop and copy a conversation ID from the session actions.
+
+### Improvements
+
+- Quota Meter retains the latest Antigravity balance for up to five minutes during a temporary refresh failure and labels it while retrying.
+- Runway starts after a minute of observation and shows up to five minutes of activity. When account quota is unavailable, the quota views show token pace. Incomplete usage shows as unavailable.
+
+## [7.0.2] - 2026-12-02
+
+### Highlights
+
+- **The Desktop Quota Meter reopens without crashing.** It restores a usable size on the saved display when you switch back from Notch or relaunch. Drag the meter to move it, including while pinned. After updating, use View → Quota Meter to reopen a previously unpinned meter if needed. Based on #104 by @nostitos.
+- **Updated session format coverage.** Verified newer versions of Codex CLI, Claude Code, Antigravity, Copilot CLI, Hermes, Pi, Kimi Code, and DeepSeek Harness. Added transcript samples to cover changes in compaction, tool records, and model metadata.
+
+### Bug Fixes
+
+- Session Runway uses GPT-5.6 Sol's restored list rates from December 1, 2026. Economics uses the date of recorded usage to preserve promotional-period estimates.
+
+### Improvements
+
+- Economics can estimate Antigravity sessions that report Gemini 4 Neon with Medium or Extra High reasoning effort.
 
 ## [7.0.1] - 2026-11-24
 

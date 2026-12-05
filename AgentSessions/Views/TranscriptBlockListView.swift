@@ -6037,6 +6037,26 @@ final class BlockTableView: NSTableView {
 /// text view (see `forceActiveSelectionAppearance`).
 final class SelectableBlockTextView: NSTextView {
     override var acceptsFirstResponder: Bool { true }
+    private var cursorExitTrackingArea: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        guard cursorExitTrackingArea == nil else { return }
+        let area = NSTrackingArea(
+            rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self, userInfo: nil)
+        addTrackingArea(area)
+        cursorExitTrackingArea = area
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        guard let cursorExitTrackingArea, event.trackingArea === cursorExitTrackingArea else {
+            super.mouseExited(with: event)
+            return
+        }
+        // AppKit can leave the I-beam active when the pointer moves to SwiftUI chrome.
+        NSCursor.arrow.set()
+    }
 
     override func scrollWheel(with event: NSEvent) {
         if abs(event.scrollingDeltaY) > 0 {
