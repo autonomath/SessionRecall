@@ -938,7 +938,6 @@ struct UnifiedSessionsView: View {
 	            mainSplitView
 	            cockpitFooter
 	        }
-            .modifier(HoldLayoutDuringLiveResize())
 	    }
 
     /// List controls and onboarding sit above the scrolling table, inside the list pane.

@@ -383,43 +383,6 @@ final class TranscriptToolCellsTests: XCTestCase {
         XCTAssertEqual(h.table.rect(ofRow: 0).height, initialHeight)
     }
 
-    func testSessionsLayoutKeepsItsStartingSizeDuringLiveResize() throws {
-        let initialSize = CGSize(width: 640, height: 900)
-        var contentSize = CGSize.zero
-        let host = NSHostingView(rootView: Color.clear
-            .onGeometryChange(for: CGSize.self, of: { $0.size }, action: { contentSize = $0 })
-            .modifier(HoldLayoutDuringLiveResize()))
-        let window = NSWindow(contentRect: CGRect(origin: .zero, size: initialSize),
-                              styleMask: [.titled, .resizable], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
-        defer { window.close() }
-
-        host.layoutSubtreeIfNeeded()
-        spin { contentSize == initialSize }
-        XCTAssertEqual(contentSize, initialSize)
-        var views = host.subviews
-        while let view = views.last, !(view is LiveResizeObserver.ObserverView) {
-            views.removeLast()
-            views.append(contentsOf: view.subviews)
-        }
-        let observer = try XCTUnwrap(views.last as? LiveResizeObserver.ObserverView)
-        observer.viewWillStartLiveResize()
-
-        let finalSize = CGSize(width: 500, height: 720)
-        window.setContentSize(CGSize(width: 720, height: 980))
-        host.layoutSubtreeIfNeeded()
-        XCTAssertEqual(contentSize, initialSize)
-        window.setContentSize(finalSize)
-        host.layoutSubtreeIfNeeded()
-        XCTAssertEqual(host.bounds.size, finalSize)
-        XCTAssertEqual(contentSize, initialSize)
-
-        observer.viewDidEndLiveResize()
-        spin { contentSize == finalSize }
-        XCTAssertEqual(contentSize, finalSize)
-    }
-
     func testOriginLineToggleKeepsOtherRowsMeasured() {
         let h = Harness([originBlock(.typed, body: "first"), originBlock(.notification(kind: "task"), body: "line body"),
                          originBlock(.typed, body: "second"), originBlock(.typed, body: "third")])

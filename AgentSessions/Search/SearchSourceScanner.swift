@@ -162,6 +162,9 @@ enum SearchSourceScanner {
     static func scanSegments(session: Session, stopAtIncomplete: Bool = false,
                              consume: (SearchTextSegment) throws -> Void) -> SearchScanSummary {
         var summary = SearchScanSummary()
+        func consumeEvent(_ event: SessionEvent) throws {
+            for segment in SearchSourceText.segments(event: event, source: session.source) { try consume(segment) }
+        }
         do {
             try Task.checkCancellation()
             for (kind, text) in [(SearchTextSegment.Kind.title, session.listTitle), (.repository, session.repoName ?? ""), (.repository, session.cwd ?? "")] where !text.isEmpty {
@@ -170,7 +173,7 @@ enum SearchSourceScanner {
             switch session.source {
             case .codex, .claude:
                 try scanJSONL(session: session, summary: &summary, stopAtIncomplete: stopAtIncomplete,
-                              consume: consume)
+                              consumeEvent: consumeEvent)
             case .opencode, .hermes, .devin:
                 if session.source.descriptor.searchUsesIdentityAtURL?(URL(fileURLWithPath: session.filePath)) == true {
                     try scanDatabase(session: session, summary: &summary, consume: consume)
@@ -180,11 +183,11 @@ enum SearchSourceScanner {
             case .cursor:
                 if CursorACPStoreReader.isACPStore(URL(fileURLWithPath: session.filePath)) {
                     try scanBoundedFiles(session: session, summary: &summary, consume: consume)
-                } else { try scanJSONL(session: session, summary: &summary, consume: consume) }
+                } else { try scanJSONL(session: session, summary: &summary, consumeEvent: consumeEvent) }
             case .openclaw:
                 if OpenClawSqliteReader.isSupportedDatabaseURL(URL(fileURLWithPath: session.filePath)) {
                     try scanDatabase(session: session, summary: &summary, consume: consume)
-                } else { try scanJSONL(session: session, summary: &summary, consume: consume) }
+                } else { try scanJSONL(session: session, summary: &summary, consumeEvent: consumeEvent) }
             }
         } catch is CancellationError { summary.reasons.insert(.cancelled) }
         catch SearchTokenizer.Failure.resourceLimit { summary.reasons.insert(.resourceLimit) }
@@ -196,9 +199,26 @@ enum SearchSourceScanner {
         return summary
     }
 
+    /// Every event of a Codex or Claude chat, read one record at a time so memory stays
+    /// bounded however large the file is. Records over `recordBytes` are skipped and
+    /// reported in the summary; reading goes on past them. Caller holds a scan permit.
+    static func scanEvents(session: Session, consume: (SessionEvent) throws -> Void) -> SearchScanSummary {
+        var summary = SearchScanSummary()
+        do {
+            guard session.source == .codex || session.source == .claude else { throw Failure.unsupported }
+            try scanJSONL(session: session, summary: &summary, consumeEvent: consume)
+        } catch is CancellationError { summary.reasons.insert(.cancelled) }
+        catch Failure.resourceLimit { summary.reasons.insert(.resourceLimit) }
+        catch Failure.malformed { summary.reasons.insert(.malformedRecord) }
+        catch Failure.unsupported { summary.reasons.insert(.unsupportedFormat) }
+        catch Failure.changed { summary.reasons.insert(.sourceChanged) }
+        catch { summary.reasons.insert(.unavailable) }
+        return summary
+    }
+
     private static func scanJSONL(session: Session, summary: inout SearchScanSummary,
                                   stopAtIncomplete: Bool = false,
-                                  consume: (SearchTextSegment) throws -> Void) throws {
+                                  consumeEvent: (SessionEvent) throws -> Void) throws {
         let logicalURL = URL(fileURLWithPath: session.filePath).standardizedFileURL
         let url = session.source == .codex ? (CodexRolloutStorage.storageURL(for: logicalURL) ?? logicalURL) : logicalURL
         let decoder = CodexRolloutStorage.isCompressedRollout(url)
@@ -240,7 +260,7 @@ enum SearchSourceScanner {
             }
             for event in events {
                 count(event, into: &summary)
-                for segment in SearchSourceText.segments(event: event, source: session.source) { try consume(segment) }
+                try consumeEvent(event)
             }
             openClaw.events.removeAll(keepingCapacity: false)
         }

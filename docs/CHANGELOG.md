@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## SessionRecall 1.3.1 - 2026-12-08
+
+- A new install builds its search index again. Two leftover Agent Sessions upgrade steps ran on every first launch: one deleted the index files while the app had them open, so no chat was ever indexed, and the other showed an "Analytics Is Now On Demand" alert that held up the session scan until it was dismissed.
+- The session search field and agent filters are back above the session list. In 1.3 they were hidden under the window toolbar. The list follows the window edge again while you drag it; the transcript still waits for the drag to end.
+- Very large Claude Code chats no longer hold everything up. A chat over 96 MB opens from its most recent 64 MB, with a note at the top that earlier messages are left out. Search reads a chat of 96 MB or more one record at a time and indexes every smaller chat first, so the rest of your chats are searchable within seconds.
+- Reading Claude Code chats is faster, for opening, search and usage.
+
 ## SessionRecall 1.3 - 2026-12-08
 
 - A Codex session opens in the Codex app in one step: double-click its row, press Return, or press ⌘O. The selected row and the hovered title show an Open in Codex button. Focusing the iTerm2 tab and filtering by project are on the right-click menu.

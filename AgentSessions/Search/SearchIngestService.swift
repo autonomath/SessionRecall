@@ -459,8 +459,12 @@ actor SearchIngestService {
         /// Standardized selected paths committed by revision-aware ingests this pass.
         var ingestedArtifactAnchors: Set<String> = []
         let total = files.count
+        // Small chats first. A huge chat takes minutes even when streamed, and the rest
+        // of the index should not wait behind it.
+        let largeFileBytes = FeatureFlags.searchIngestStreamingMinBytes
+        let orderedFiles = files.filter { $0.size < largeFileBytes } + files.filter { $0.size >= largeFileBytes }
 
-        for (idx, file) in files.enumerated() {
+        for (idx, file) in orderedFiles.enumerated() {
             try Task.checkCancellation()
 
             // Directory-artifact freshness gate, before the skip/quiet/cooldown gates
@@ -821,6 +825,43 @@ actor SearchIngestService {
             let commands: Int
         }
         let worker = Task.detached(priority: .utility) { () -> Projection? in
+            if source == .claude, file.size >= FeatureFlags.searchIngestStreamingMinBytes, let row = file.metadata {
+                // Parsing a chat this large whole holds several times its size in memory and
+                // can take minutes. Read it one record at a time and keep up to a set amount
+                // of text per field; what does not fit is counted as left out.
+                let limit = FeatureFlags.searchIngestStreamingFieldMaxUTF8Bytes
+                let wantsSample = storeSample || toolIOEnabled
+                var sample = SessionSearchTextBuilder.StreamSample()
+                var parts: [TranscriptField: [String]] = [:]
+                var bytes: [TranscriptField: Int] = [:]
+                var leftOut = 0
+                let summary = SearchSourceScanner.scanEvents(session: row) { event in
+                    if wantsSample {
+                        for segment in SearchSourceText.segments(event: event, source: source) { sample.consume(segment) }
+                    }
+                    guard let (field, text) = SessionSearchTextBuilder.fieldText(of: event, source: source) else { return }
+                    if field == .toolOutput, !indexToolOutput { return }
+                    let size = text.utf8.count
+                    guard bytes[field, default: 0] + size <= limit else { leftOut += 1; return }
+                    bytes[field, default: 0] += size
+                    parts[field, default: []].append(text)
+                }
+                // A chat still being written changes while it is read. What was read stands;
+                // the row keeps the size seen before reading, so the change is indexed later.
+                guard !summary.reasons.contains(.cancelled), !summary.reasons.contains(.unavailable),
+                      !summary.reasons.contains(.unsupportedFormat), !Task.isCancelled else { return nil }
+                if summary.reasons.contains(.omittedRecord) || summary.reasons.contains(.resourceLimit) { leftOut += 1 }
+                return Projection(
+                    session: row,
+                    searchText: storeSample ? sample.ordinary : "",
+                    toolIO: toolIOEnabled ? sample.toolIO : nil,
+                    fields: parts.mapValues { $0.joined(separator: "\n") },
+                    skippedEvents: leftOut,
+                    start: summary.firstTimestamp ?? row.startTime,
+                    end: summary.lastTimestamp ?? row.endTime,
+                    messages: summary.messages,
+                    commands: summary.commands)
+            }
             guard let parsed = Self.parseFileFull(url: url, source: source, sessionID: file.sessionID) else {
                 // The parser has nothing for this session, an empty one for instance. Take what
                 // the bounded scanner reads, so the session still counts as indexed.

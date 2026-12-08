@@ -389,7 +389,7 @@ enum SessionSearchTextBuilder {
     }
 
     /// The field one event belongs to and its searchable text, or nil for events search skips.
-    private static func fieldText(of ev: SessionEvent, source: SessionSource) -> (TranscriptField, String)? {
+    static func fieldText(of ev: SessionEvent, source: SessionSource) -> (TranscriptField, String)? {
         if let block = ToolTextBlockNormalizer.normalize(event: ev, source: source) {
             let text = sanitizeForIndexing(ToolTextBlockNormalizer.displayText(for: block))
             // A delegated chat opens with its brief, delivered as the output of the parent's create_thread call.

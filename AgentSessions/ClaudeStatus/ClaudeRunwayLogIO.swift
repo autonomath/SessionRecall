@@ -94,6 +94,9 @@ enum ClaudeRunwayLog {
 
         func date(_ value: Any?) -> Date? {
             guard let string = value as? String else { return nil }
+            // The form Claude writes on every line, read without building a formatter:
+            // the static `date(_:)` makes a new parser, and so new formatters, per call.
+            if let date = SessionIndexer.fastISODate(string) { return date }
             return fractional.date(from: string) ?? wholeSecond.date(from: string)
         }
     }

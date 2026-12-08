@@ -875,41 +875,21 @@ extension AgentSessionsApp {
     }
 
     private func migrateAnalyticsCacheIfNeeded() {
-        let defaults = UserDefaults.standard
-        let key = "AnalyticsOnDemandCacheReset_v1"
-        if defaults.bool(forKey: key) { return }
-        guard let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
-            return
-        }
-        let dir = appSupport.appendingPathComponent("AgentSessions", isDirectory: true)
-        let db = dir.appendingPathComponent("index.db", isDirectory: false)
-        let wal = dir.appendingPathComponent("index.db-wal", isDirectory: false)
-        let shm = dir.appendingPathComponent("index.db-shm", isDirectory: false)
-        try? FileManager.default.removeItem(at: db)
-        try? FileManager.default.removeItem(at: wal)
-        try? FileManager.default.removeItem(at: shm)
-        defaults.set(true, forKey: key)
+        // Agent Sessions once deleted index.db here, a single time, to drop an analytics
+        // cache from before Analytics became on demand. On a new install this ran after
+        // the index was already open: the open connections were left on deleted files and
+        // every write to the search index failed with a disk I/O error, so nothing was
+        // ever indexed. No SessionRecall index predates that change; keep only the marker.
+        UserDefaults.standard.set(true, forKey: "AnalyticsOnDemandCacheReset_v1")
     }
 
     @MainActor
     private func presentAnalyticsOnDemandNoticeIfNeeded() {
-        let defaults = UserDefaults.standard
-        let key = "AnalyticsOnDemandNoticeShown_v1"
-        if defaults.bool(forKey: key) { return }
-        defaults.set(true, forKey: key)
-
-        let alert = NSAlert()
-        alert.alertStyle = .informational
-        alert.messageText = String(
-            localized: "Analytics Is Now On Demand",
-            comment: "Informational alert title shown once after analytics became explicitly user-triggered."
-        )
-        alert.informativeText = String(
-            localized: "Agent Sessions now prioritizes Unified and Quota Meter responsiveness.\nAnalytics indexing starts only when you open Analytics.",
-            comment: "Informational alert body. Keep the two sentences and line break together."
-        )
-        alert.addButton(withTitle: String(localized: "OK", comment: "Confirmation button in an informational alert."))
-        _ = alert.runModal()
+        // Agent Sessions told its existing users once that Analytics became on demand.
+        // SessionRecall has always worked that way, and the modal alert held the main
+        // actor at first launch, so indexing waited until it was dismissed. Only the
+        // marker is kept, for anything that reads it.
+        UserDefaults.standard.set(true, forKey: "AnalyticsOnDemandNoticeShown_v1")
     }
 
     @MainActor

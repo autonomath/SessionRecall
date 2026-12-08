@@ -29,24 +29,32 @@ final class ClaudeSessionParser {
     }
 
     /// Full parse of Claude Code session file
-    static func parseFileFull(at url: URL, forcedID: String? = nil) -> Session? {
+    static func parseFileFull(at url: URL, forcedID: String? = nil,
+                              fullLoadMaxBytes: Int = FeatureFlags.claudeTranscriptFullLoadMaxBytes,
+                              partialLoadBytes: Int = FeatureFlags.claudeTranscriptPartialLoadBytes) -> Session? {
         let metrics = SearchResponsivenessMetrics.shared
         let operation = metrics.operation(source: SessionSource.claude.rawValue,
             sessionID: forcedID ?? SHA256.hash(data: Data(url.path.utf8)).map { String(format: "%02x", $0) }.joined())
         let span = metrics.beginSpan(.fullReadDecode, operationID: operation)
-        let result = parseFileFullMeasuredBody(at: url, forcedID: forcedID)
+        let result = parseFileFullMeasuredBody(at: url, forcedID: forcedID,
+                                               fullLoadMaxBytes: fullLoadMaxBytes,
+                                               partialLoadBytes: partialLoadBytes)
         if let span {
             if result != nil { metrics.end(span) } else { metrics.fail(span, code: .readError) }
         }
         return result
     }
 
-    private static func parseFileFullMeasuredBody(at url: URL, forcedID: String?) -> Session? {
+    private static func parseFileFullMeasuredBody(at url: URL, forcedID: String?,
+                                                  fullLoadMaxBytes: Int, partialLoadBytes: Int) -> Session? {
         SessionInfoMetrics.shared.beginTranscript(path: url.path)
         defer { SessionInfoMetrics.shared.endTranscript(path: url.path) }
         let attrs = (try? FileManager.default.attributesOfItem(atPath: url.path)) ?? [:]
         let size = (attrs[.size] as? NSNumber)?.intValue ?? -1
-        let reader = JSONLReader(url: url)
+        // A chat too large to hold in memory loads its most recent part, and says so.
+        let windowStart = partialLoadOffset(fileBytes: size, fullLoadMaxBytes: fullLoadMaxBytes,
+                                            partialLoadBytes: partialLoadBytes)
+        let reader = JSONLReader(url: url, startOffset: windowStart)
         var events: [SessionEvent] = []
         var sessionID: String?
         var model: String?
@@ -147,6 +155,11 @@ final class ClaudeSessionParser {
             for marker in stopMarkers {
                 events.insert(marker.event, at: marker.position)
             }
+            if windowStart > 0 {
+                events.insert(partialLoadNotice(url: url, fileBytes: size,
+                                                loadedBytes: size - Int(windowStart),
+                                                timestamp: tmin), at: 0)
+            }
         } catch {
             #if DEBUG
             print("❌ Failed to read Claude session: \(error)")
@@ -165,7 +178,8 @@ final class ClaudeSessionParser {
             Session(
                 id: fileID,
                 source: .claude,
-                startTime: tmin,
+                // The earliest loaded message is not the chat's start when only its end is read.
+                startTime: windowStart > 0 ? nil : tmin,
                 endTime: tmax,
                 model: llmModel ?? model,
                 filePath: url.path,
@@ -839,7 +853,9 @@ final class ClaudeSessionParser {
             return (output, .ok)
         }
 
-        let lower = trimmed.lowercased()
+        // The markers below sit at the start of a failure summary. Scanning a long
+        // output in full for them made tool results most of a large chat's parse time.
+        let lower = trimmed.prefix(4_096).lowercased()
         let isExplicitError = explicitBlockIsError || toolResultIsError
 
         // Read-file payloads can contain arbitrary code/comments like "exit code" and should not be
@@ -1294,6 +1310,9 @@ final class ClaudeSessionParser {
             return Date(timeIntervalSince1970: normalizeEpochSeconds(Double(num)))
         }
         if let str = value as? String {
+            // Claude Code writes one fixed ISO-8601 form; reading it by hand skips the
+            // shared formatter's lock, which was the largest cost of reading a long chat.
+            if let date = SessionIndexer.fastISODate(str) { return date }
             Self.dateFormatterLock.lock()
             defer { Self.dateFormatterLock.unlock() }
             if let date = Self.isoFracFormatter.date(from: str) { return date }
@@ -1373,6 +1392,39 @@ final class ClaudeSessionParser {
     private static func eventID(for url: URL, index: Int) -> String {
         let base = hash(path: url.path)
         return base + String(format: "-%04d", index)
+    }
+
+    /// Where reading starts for a chat too large to load whole: 0 reads it all, otherwise
+    /// only the last `partialLoadBytes` are read. A parse holds several times the file's
+    /// size in memory, so a multi-hundred-megabyte chat read whole could take minutes and
+    /// gigabytes before anything showed.
+    static func partialLoadOffset(fileBytes: Int, fullLoadMaxBytes: Int, partialLoadBytes: Int) -> UInt64 {
+        guard fileBytes > fullLoadMaxBytes, fileBytes > partialLoadBytes else { return 0 }
+        return UInt64(fileBytes - partialLoadBytes)
+    }
+
+    /// First event of a chat loaded in part, so the transcript says what is left out.
+    private static func partialLoadNotice(url: URL, fileBytes: Int, loadedBytes: Int, timestamp: Date?) -> SessionEvent {
+        func size(_ bytes: Int) -> String {
+            ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+        }
+        let text = "This chat is \(size(fileBytes)), too large to open whole. "
+            + "SessionRecall shows its most recent \(size(loadedBytes)); earlier messages are left out here. "
+            + "Search still covers the whole chat."
+        return SessionEvent(
+            id: hash(path: url.path) + "-partial-load",
+            timestamp: timestamp,
+            kind: .error,
+            role: "system",
+            text: text,
+            toolName: nil,
+            toolInput: nil,
+            toolOutput: nil,
+            messageID: nil,
+            parentID: nil,
+            isDelta: false,
+            rawJSON: ""
+        )
     }
 
     private static func hash(path: String) -> String {

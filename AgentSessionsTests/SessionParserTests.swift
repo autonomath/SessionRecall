@@ -478,6 +478,49 @@ final class SessionParserTests: XCTestCase {
         XCTAssertFalse(e1.rawJSON.isEmpty)
     }
 
+    func testJSONLReaderStartOffsetSkipsTheLineItCuts() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("offset-\(UUID().uuidString).jsonl")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let lines = ["{\"n\":1}", "{\"n\":2}", "{\"n\":3}"]
+        try (lines.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
+        let lineStart = UInt64(lines[0].utf8.count + 1)
+
+        // An offset inside a line starts at the next whole line.
+        XCTAssertEqual(try JSONLReader(url: url, startOffset: lineStart - 3).readLines(), [lines[1], lines[2]])
+        // An offset at a line's first byte keeps that line.
+        XCTAssertEqual(try JSONLReader(url: url, startOffset: lineStart).readLines(), [lines[1], lines[2]])
+        XCTAssertEqual(try JSONLReader(url: url, startOffset: 0).readLines(), lines)
+    }
+
+    func testClaudeChatOverTheLoadLimitOpensFromItsMostRecentPart() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).jsonl")
+        defer { try? FileManager.default.removeItem(at: url) }
+        var lines: [String] = []
+        for turn in 0..<200 {
+            let second = String(format: "%02d", turn % 60)
+            let minute = String(format: "%02d", turn / 60)
+            lines.append(#"{"type":"user","sessionId":"s1","uuid":"u\#(turn)","timestamp":"2026-11-01T09:\#(minute):\#(second).000Z","message":{"role":"user","content":"prompt number \#(turn)"}}"#)
+        }
+        try (lines.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
+        let fileBytes = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int)
+
+        let whole = try XCTUnwrap(ClaudeSessionParser.parseFileFull(at: url, fullLoadMaxBytes: fileBytes))
+        XCTAssertEqual(whole.events.filter { $0.kind == .user }.count, 200)
+        XCTAssertNotNil(whole.startTime)
+
+        let part = try XCTUnwrap(ClaudeSessionParser.parseFileFull(at: url, fullLoadMaxBytes: fileBytes - 1,
+                                                                    partialLoadBytes: fileBytes / 4))
+        let notice = try XCTUnwrap(part.events.first)
+        XCTAssertEqual(notice.kind, .error)
+        XCTAssertTrue(notice.text?.contains("too large to open whole") == true)
+        let prompts = part.events.filter { $0.kind == .user }.compactMap(\.text)
+        XCTAssertEqual(prompts.last, "prompt number 199")
+        XCTAssertFalse(prompts.contains("prompt number 0"))
+        XCTAssertLessThan(prompts.count, 60)
+        // Its first loaded message is not when the chat started.
+        XCTAssertNil(part.startTime)
+    }
+
     func testBuildsSessionMetadata() throws {
         let url = fixtureURL("session_toolcall")
         let indexer = SessionIndexer()

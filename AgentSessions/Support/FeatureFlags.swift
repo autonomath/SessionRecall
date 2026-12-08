@@ -135,4 +135,19 @@ enum FeatureFlags {
     }
     static let transcriptTailFirstPaintMinBytes: Int = 8_000_000
 
+    // A Claude chat larger than this opens from its most recent
+    // `claudeTranscriptPartialLoadBytes`, with a note at the top of what is left out.
+    // Parsing and showing a chat holds many times the file's size in memory: a 740 MB
+    // chat read whole passed 3 GB and still had not finished after two minutes, and a
+    // 128 MB part on screen took about 2.5 GB.
+    static let claudeTranscriptFullLoadMaxBytes: Int = 96 * 1024 * 1024
+    static let claudeTranscriptPartialLoadBytes: Int = 64 * 1024 * 1024
+
+    // Search indexes a Codex or Claude chat at least this large by streaming it record by
+    // record instead of parsing it whole, and after the smaller chats of the same pass,
+    // so one huge chat cannot hold up the rest of the index.
+    static let searchIngestStreamingMinBytes: Int64 = 96 * 1024 * 1024
+    // Text kept per field of one streamed chat. What is past it is counted as left out.
+    static let searchIngestStreamingFieldMaxUTF8Bytes: Int = 32 * 1024 * 1024
+
 }

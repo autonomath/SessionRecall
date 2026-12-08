@@ -8121,23 +8121,6 @@
         }
       }
     },
-    "Agent Sessions now prioritizes Unified and Quota Meter responsiveness.\nAnalytics indexing starts only when you open Analytics.": {
-      "comment": "Informational alert body. Keep the two sentences and line break together.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent Sessions now prioritizes Unified and Quota Meter responsiveness.\nAnalytics indexing starts only when you open Analytics."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent Sessions 现在会优先保证统一视图和额度监视器的响应速度。\n仅当你打开“分析”时，才会开始建立分析索引。"
-          }
-        }
-      }
-    },
     "Agent Sessions will only import files that match Droid’s stream-json schema to avoid false positives.": {
       "localizations": {
         "en": {
@@ -8654,23 +8637,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "分析（有可用更新）"
-          }
-        }
-      }
-    },
-    "Analytics Is Now On Demand": {
-      "comment": "Informational alert title shown once after analytics became explicitly user-triggered.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Analytics Is Now On Demand"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "分析功能现已改为按需运行"
           }
         }
       }

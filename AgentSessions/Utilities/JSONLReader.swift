@@ -5,17 +5,22 @@ final class JSONLReader {
     private let url: URL
     private let chunkSize: Int
     private let maximumBytes: UInt64?
+    /// Byte offset to start reading at. A line cut by the offset is skipped, so the
+    /// first line read is the first whole line at or after it.
+    private let startOffset: UInt64
     private let propagatesReadErrors: Bool
     private let readChunk: ((FileHandle, Int) throws -> Data)?
 
     init(url: URL,
          chunkSize: Int = 64 * 1024,
          maximumBytes: UInt64? = nil,
+         startOffset: UInt64 = 0,
          propagatesReadErrors: Bool = false,
          readChunk: ((FileHandle, Int) throws -> Data)? = nil) {
         self.url = url
         self.chunkSize = chunkSize
         self.maximumBytes = maximumBytes
+        self.startOffset = startOffset
         self.propagatesReadErrors = propagatesReadErrors
         self.readChunk = readChunk
     }
@@ -129,6 +134,12 @@ final class JSONLReader {
         var buffer = Data()
         let nl = Data([0x0A]) // \n
         var stoppedEarly = false
+        var skippingCutLine = false
+        if ownsFileHandle, startOffset > 0 {
+            try fh.seek(toOffset: startOffset - 1)
+            let previous = try fh.read(upToCount: 1)
+            skippingCutLine = previous?.first != 0x0A
+        }
         // Oversize-line handling
         let maxLineBytes = 8_388_608 // 8 MB
         var skippingOversizeLine = false
@@ -171,6 +182,15 @@ final class JSONLReader {
                 // the previous read. Long records only need to scan new bytes.
                 var searchStart = buffer.endIndex
                 buffer.append(data)
+                if skippingCutLine {
+                    guard let nlRange = buffer.range(of: nl, in: searchStart..<buffer.endIndex) else {
+                        buffer.removeAll()
+                        return true
+                    }
+                    buffer = Data(buffer[nlRange.upperBound..<buffer.endIndex])
+                    searchStart = buffer.startIndex
+                    skippingCutLine = false
+                }
                 // If we're currently skipping an oversize line, keep discarding until newline
                 if skippingOversizeLine {
                     if let nlRange = buffer.range(of: nl, in: searchStart..<buffer.endIndex) {
