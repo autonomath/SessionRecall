@@ -134,6 +134,9 @@ final class LocalizationFoundationTests: XCTestCase {
         window.title = "Agent Sessions"
         window.identifier = NSUserInterfaceItemIdentifier("A different window")
         XCTAssertFalse(AppWindowRouter.isAgentSessionsWindow(window))
+
+        window.identifier = NSUserInterfaceItemIdentifier("Agent Sessions-AppWindow-1")
+        XCTAssertTrue(AppWindowRouter.isAgentSessionsWindow(window), "state-restored main window")
     }
 
     func testUsageNotificationBodyRemainsOneLocalizedUnit() {

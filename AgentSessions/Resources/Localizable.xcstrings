@@ -18886,6 +18886,23 @@
         }
       }
     },
+    "Open in Codex": {
+      "comment": "Button on a Codex row in the session list; opens the chat in the separate Codex desktop app.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Codex"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Codex 中打开"
+          }
+        }
+      }
+    },
     "Open in Finder": {
       "localizations": {
         "en": {
@@ -18980,6 +18997,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开工作目录"
+          }
+        }
+      }
+    },
+    "Open this chat in Codex Desktop (⌘O)": {
+      "comment": "Tooltip for the Open in Codex row button. ⌘O is the keyboard shortcut.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open this chat in Codex Desktop (⌘O)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Codex Desktop 中打开此会话（⌘O）"
           }
         }
       }

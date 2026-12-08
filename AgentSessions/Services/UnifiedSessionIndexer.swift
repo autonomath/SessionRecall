@@ -2466,7 +2466,7 @@ final class UnifiedSessionIndexer: ObservableObject {
                                                     toolIOEnabled: toolIOEnabled,
                                                     identitySnapshot: identitySnapshot,
                                                     livePathAuthority: livePathAuthority)
-            Perf.event("searchIngest", "source=\(source.rawValue) files=\(progress.total) skipped=\(progress.skipped) processed=\(progress.processed) unchangedIncomplete=\(progress.unchangedIncomplete) end")
+            Perf.event("searchIngest", "source=\(source.rawValue) files=\(progress.total) skipped=\(progress.skipped) processed=\(progress.processed) end")
         } catch is CancellationError {
             Perf.event("searchIngest", "source=\(source.rawValue) files=\(files.count) skipped=? cancelled")
         } catch {

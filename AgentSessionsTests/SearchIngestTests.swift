@@ -1683,44 +1683,26 @@ final class SearchIngestTests: XCTestCase {
         XCTAssertEqual(newMatches, [sessionID])
     }
 
-    func testIngestSkipsUnchangedIncompleteTranscriptAndRetriesSameSizeRepair() async throws {
-        throw XCTSkip("SessionRecall indexes with the app's own parser, which reads past a malformed record instead of failing the session")
+    func testIngestIndexesMessagesAfterMalformedRecord() async throws {
         let (db, cleanup) = try makeTestIndexDB()
         defer { cleanup() }
-        let url = try makeCodexFixture(named: "unchanged-incomplete.jsonl",
-                                       userText: "repaired fixture",
+        let url = try makeCodexFixture(named: "malformed-record.jsonl",
+                                       userText: "narwhalplum fixture",
                                        assistantText: "response",
                                        in: ingestTempDir,
                                        isoTimestamp: currentISOTimestamp())
         let metadata = try XCTUnwrap(SessionIndexer().parseFileFull(at: url))
-        let modificationDate = Date(timeIntervalSince1970: 1_720_000_000)
-
-        func rewriteFirstByte(_ byte: UInt8) throws {
-            let handle = try FileHandle(forWritingTo: url)
-            defer { try? handle.close() }
-            try handle.write(contentsOf: Data([byte]))
-            try FileManager.default.setAttributes([.modificationDate: modificationDate], ofItemAtPath: url.path)
-        }
-        try rewriteFirstByte(0x21) // An invalid leading character.
+        var transcript = Data("malformed record\n".utf8)
+        transcript.append(try Data(contentsOf: url))
+        try transcript.write(to: url)
         let baseline = try fileRef(for: url)
         let ref = SearchIngestService.FileRef(path: baseline.path, mtime: baseline.mtime,
                                               size: baseline.size, metadata: metadata)
         let service = SearchIngestService(db: db)
-        let first = try await service.ingest(source: .codex, files: [ref], toolIOEnabled: false)
-        XCTAssertEqual(first.processed, 0)
-        XCTAssertEqual(first.unchangedIncomplete, 0)
-
-        let second = try await service.ingest(source: .codex, files: [ref], toolIOEnabled: false)
-        XCTAssertEqual(second.processed, 0)
-        XCTAssertEqual(second.unchangedIncomplete, 1)
-
-        try rewriteFirstByte(0x7B) // Restore the opening brace with the same size and mtime.
-        let repaired = try fileRef(for: url)
-        XCTAssertEqual(repaired.size, ref.size)
-        XCTAssertEqual(repaired.mtime, ref.mtime)
-        let third = try await service.ingest(source: .codex, files: [ref], toolIOEnabled: false)
-        XCTAssertEqual(third.processed, 1)
-        XCTAssertEqual(third.unchangedIncomplete, 0)
+        let progress = try await service.ingest(source: .codex, files: [ref], toolIOEnabled: false)
+        XCTAssertEqual(progress.processed, 1)
+        let matches = try await indexedMatches(db, "narwhalplum")
+        XCTAssertEqual(matches.count, 1)
     }
 
     // MARK: - SearchIngestCoordinator (pure single-flight + coalesce state machine)

@@ -44,7 +44,6 @@ enum FeatureFlags {
     // Stage 2 (search-specific)
     static let throttleSearchUIUpdates = true
     static let coalesceSearchResults = true
-    static let increaseDeepSearchDebounce = true
     static let offloadTranscriptBuildInView = true
     static let enableFTSSearch = true
     static let ftsSearchLimit: Int = 2_000

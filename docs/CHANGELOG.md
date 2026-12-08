@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## SessionRecall 1.3 - 2026-12-08
+
+- A Codex session opens in the Codex app in one step: double-click its row, press Return, or press ⌘O. The selected row and the hovered title show an Open in Codex button. Focusing the iTerm2 tab and filtering by project are on the right-click menu.
+- Typing in the session search no longer waits for the window to redraw after each letter. The list, the transcript and the search follow when you pause for half a second, and Return searches at once.
+- Clicking the Dock icon brings back the main window after you close it, also while the floating Quota Meter is open.
+- The floating Quota Meter keeps Codex usage current while another app is in front, pinned or not. It used to show "reconnecting…" until you switched back to SessionRecall.
+- Fixed a crash during background search indexing.
+- Dragging the edge of the Sessions window is smoother: the session list and transcript keep their layout while you drag and fit the new size when you let go.
+
 ## SessionRecall 1.2 - 2026-12-04
 
 - Updated the Agent Sessions base to 8.0. Antigravity Desktop and CLI conversations appear in Sessions with their project folders, generated titles and child sessions, and the Quota Meter can show Antigravity's 5-hour and weekly balances for Gemini and Other, with Session Runway for active CLI sessions. Also includes 7.0.2's newer session formats and price updates. SessionRecall keeps its passage search and history rail, and the existing index is used as it is.

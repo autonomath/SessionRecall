@@ -50,12 +50,22 @@ enum AppWindowRouter {
     }
 
     static func isAgentSessionsWindow(_ window: NSWindow) -> Bool {
-        window.identifier?.rawValue == mainWindowIdentifier
+        guard let identifier = window.identifier?.rawValue else { return false }
+        // A window restored at launch keeps SwiftUI's own scene identifier
+        // ("Agent Sessions-AppWindow-1") instead of the one we assign.
+        return identifier == mainWindowIdentifier
+            || identifier.hasPrefix(mainWindowSceneIdentifier + "-AppWindow-")
     }
 
     @MainActor static func showAgentSessionsWindow() {
         NSApp.activate(ignoringOtherApps: true)
-        if let main = existingWindow(identifier: mainWindowIdentifier) {
+        // Closed windows can linger in NSApp.windows, so prefer one already on
+        // screen, then a minimized one, before reshowing a closed one.
+        let mains = NSApp.windows.filter(isAgentSessionsWindow)
+        if let main = mains.first(where: \.isVisible)
+            ?? mains.first(where: \.isMiniaturized)
+            ?? mains.first {
+            if main.isMiniaturized { main.deminiaturize(nil) }
             main.makeKeyAndOrderFront(nil)
             return
         }
@@ -66,7 +76,15 @@ enum AppWindowRouter {
     }
 
     @MainActor static var isAgentSessionsWindowVisible: Bool {
-        existingWindow(identifier: mainWindowIdentifier)?.isVisible ?? false
+        NSApp.windows.contains { isAgentSessionsWindow($0) && $0.isVisible }
+    }
+
+    /// Registers SwiftUI's window opener so the main window can be reopened even
+    /// when it never appeared this run (for example, a launch that restored only
+    /// the Quota Meter).
+    @MainActor static func registerMainWindowOpener(_ openWindow: OpenWindowAction) {
+        guard openAgentSessionsWindow == nil else { return }
+        openAgentSessionsWindow = { openWindow(id: mainWindowSceneIdentifier) }
     }
 
     @MainActor static func closeAgentSessionsWindow() {
@@ -419,6 +437,7 @@ struct AgentSessionsApp: App {
                     .disabled(sessionWindowCommands?.availability.resume != true)
                 Button("Continue in Codex Desktop") { sessionWindowCommands?.openInCodexDesktop?() }
                     .disabled(sessionWindowCommands?.availability.openInCodexDesktop != true)
+                    .keyboardShortcut("o", modifiers: .command)
                 Button("Copy Resume Command") { sessionWindowCommands?.copyResumeCommand?() }
                     .disabled(sessionWindowCommands?.availability.copyResumeCommand != true)
             }
@@ -636,6 +655,7 @@ private struct AgentCockpitMenu: View {
     @AppStorage(PreferencesKey.Cockpit.codexActiveSessionsEnabled) private var liveSessionsFeatureEnabled: Bool = true
 
     var body: some View {
+        let _ = AppWindowRouter.registerMainWindowOpener(openWindow)
         Toggle("Quota Meter", isOn: Binding(
             get: { visibility.isVisible },
             set: { shouldShow in
@@ -696,6 +716,15 @@ final class AgentSessionsApplicationDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         SessionInfoMetrics.shared.emitSnapshot(label: "application_terminate")
+    }
+
+    /// A Dock click must bring back the main window. AppKit's default only acts
+    /// when no window is visible, and the floating Quota Meter counts as one, so
+    /// without this the click did nothing while the meter was on screen.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard !AppWindowRouter.isAgentSessionsWindowVisible else { return true }
+        AppWindowRouter.showAgentSessionsWindow()
+        return false
     }
 
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {

@@ -1132,13 +1132,16 @@ final class BlockTableController: NSObject, NSTableViewDataSource, NSTableViewDe
 
     private func installWidthObserver(on scroll: NSScrollView) {
         let clip = scroll.contentView
+        lastMeasuredWidthBucket = widthBucket(currentBodyWidth())
         clip.postsFrameChangedNotifications = true
         observedClipView = clip
         frameObserver = NotificationCenter.default.addObserver(
             forName: NSView.frameDidChangeNotification,
             object: clip,
             queue: .main
-        ) { [weak self] _ in
+        ) { [weak self, weak scroll] _ in
+            // Keep the existing row heights until AppKit finishes the window drag.
+            guard scroll?.window?.inLiveResize != true else { return }
             self?.handleWidthChangeIfNeeded()
         }
     }
@@ -2751,7 +2754,7 @@ final class BlockTableController: NSObject, NSTableViewDataSource, NSTableViewDe
 
     // MARK: Width change handling
 
-    private func handleWidthChangeIfNeeded() {
+    fileprivate func handleWidthChangeIfNeeded() {
         let bucket = widthBucket(currentBodyWidth())
         guard Self.shouldInvalidateForWidth(oldBucket: lastMeasuredWidthBucket, newBucket: bucket) else { return }
         lastMeasuredWidthBucket = bucket
@@ -5882,8 +5885,8 @@ final class BlockCardCellView: NSTableCellView, TranscriptRowCell {
 
 // MARK: - Table view (routes copy/select-all to the controller)
 
-/// NSTableView subclass whose only job is to place the `BlockTableController`
-/// into the copy / select-all / menu-validation path. The controller is a plain
+/// NSTableView subclass that forwards resize completion and editing actions
+/// to `BlockTableController`. The controller is a plain
 /// `NSObject` (can't be a `nextResponder`), so the table — which IS in the
 /// responder chain — forwards these actions to it. Everything else (scroll,
 /// per-view context menus, double-click word select inside a body) keeps native
@@ -5898,6 +5901,11 @@ final class BlockTableView: NSTableView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         window?.acceptsMouseMovedEvents = true
+    }
+
+    override func viewDidEndLiveResize() {
+        super.viewDidEndLiveResize()
+        selectionOwner?.handleWidthChangeIfNeeded()
     }
 
     override func scrollWheel(with event: NSEvent) {

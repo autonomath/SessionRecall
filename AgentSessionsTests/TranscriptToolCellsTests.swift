@@ -13,11 +13,17 @@ final class TranscriptToolCellsTests: XCTestCase {
 
     // MARK: - Harness
 
+    private final class TestWindow: NSWindow {
+        var simulatesLiveResize = false
+
+        override var inLiveResize: Bool { simulatesLiveResize || super.inLiveResize }
+    }
+
     /// A window that hosts the Session view's table the way `TranscriptBlockListView.makeNSView`
     /// builds it, with a controller that received one `apply`.
     @MainActor
     private final class Harness {
-        let window: NSWindow
+        let window: TestWindow
         let scroll: NSScrollView
         let table: NSTableView
         let controller: BlockTableController
@@ -37,8 +43,8 @@ final class TranscriptToolCellsTests: XCTestCase {
             let views = BlockTableController.makeScrollView(selectionOwner: controller)
             scroll = views.scroll
             table = views.table
-            window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
-                              styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+            window = TestWindow(contentRect: NSRect(origin: .zero, size: size),
+                                styleMask: [.titled, .resizable], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             scroll.frame = NSRect(origin: .zero, size: size)
             window.contentView = scroll
@@ -351,6 +357,67 @@ final class TranscriptToolCellsTests: XCTestCase {
         h.controller.toggleOriginLine(0)
         _ = h.controller.applyFind(source: .unified, query: "", matches: [], token: 4, direction: 1, reset: true, shouldJump: false)
         XCTAssertTrue(h.controller.openOriginLines.contains(0))
+    }
+
+    func testTranscriptRowsReflowWhenLiveResizeEnds() {
+        let h = Harness([assistant(String(repeating: "A message that wraps at narrow widths. ", count: 24))])
+        let initialHeight = h.table.rect(ofRow: 0).height
+        let initialMeasureCount = h.controller.messageHeightMeasureCount
+
+        h.window.simulatesLiveResize = true
+        for width: CGFloat in [550, 450, 350] {
+            h.window.setContentSize(NSSize(width: width, height: 900))
+            h.layout()
+            XCTAssertEqual(h.table.rect(ofRow: 0).height, initialHeight)
+        }
+        XCTAssertEqual(h.controller.messageHeightMeasureCount, initialMeasureCount)
+
+        h.window.simulatesLiveResize = false
+        h.table.viewDidEndLiveResize()
+        h.layout()
+        XCTAssertGreaterThan(h.table.rect(ofRow: 0).height, initialHeight)
+        XCTAssertEqual(h.controller.messageHeightMeasureCount, initialMeasureCount + 1)
+
+        h.window.setContentSize(NSSize(width: 640, height: 900))
+        h.layout()
+        XCTAssertEqual(h.table.rect(ofRow: 0).height, initialHeight)
+    }
+
+    func testSessionsLayoutKeepsItsStartingSizeDuringLiveResize() throws {
+        let initialSize = CGSize(width: 640, height: 900)
+        var contentSize = CGSize.zero
+        let host = NSHostingView(rootView: Color.clear
+            .onGeometryChange(for: CGSize.self, of: { $0.size }, action: { contentSize = $0 })
+            .modifier(HoldLayoutDuringLiveResize()))
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: initialSize),
+                              styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.close() }
+
+        host.layoutSubtreeIfNeeded()
+        spin { contentSize == initialSize }
+        XCTAssertEqual(contentSize, initialSize)
+        var views = host.subviews
+        while let view = views.last, !(view is LiveResizeObserver.ObserverView) {
+            views.removeLast()
+            views.append(contentsOf: view.subviews)
+        }
+        let observer = try XCTUnwrap(views.last as? LiveResizeObserver.ObserverView)
+        observer.viewWillStartLiveResize()
+
+        let finalSize = CGSize(width: 500, height: 720)
+        window.setContentSize(CGSize(width: 720, height: 980))
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(contentSize, initialSize)
+        window.setContentSize(finalSize)
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(host.bounds.size, finalSize)
+        XCTAssertEqual(contentSize, initialSize)
+
+        observer.viewDidEndLiveResize()
+        spin { contentSize == finalSize }
+        XCTAssertEqual(contentSize, finalSize)
     }
 
     func testOriginLineToggleKeepsOtherRowsMeasured() {

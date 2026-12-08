@@ -108,7 +108,6 @@ actor SearchIngestService {
         let processed: Int
         let total: Int
         let skipped: Int
-        let unchangedIncomplete: Int
         /// Anchors whose directory-artifact revision no longer matches the FileRef
         /// (successor selected, or resolution failed). Deterministic in input order.
         /// Stale anchors are counted in `skipped`, never in `processed`.
@@ -117,12 +116,10 @@ actor SearchIngestService {
         init(processed: Int,
              total: Int,
              skipped: Int,
-             unchangedIncomplete: Int = 0,
              staleAnchorPaths: [String] = []) {
             self.processed = processed
             self.total = total
             self.skipped = skipped
-            self.unchangedIncomplete = unchangedIncomplete
             self.staleAnchorPaths = staleAnchorPaths
         }
     }
@@ -225,11 +222,6 @@ actor SearchIngestService {
     /// fall through to the full check rather than early-out.
     private var lastCleanAggregateBySource: [String: CleanIngestState] = [:]
 
-    private struct IncompleteJSONLState {
-        let dbGeneration: Int64
-        let revisionsByPath: [String: SearchSourceRevision.File]
-    }
-    private var incompleteJSONLBySource: [SessionSource: IncompleteJSONLState] = [:]
     /// Sources whose last pass was cancelled or hit a time-dependent/transient
     /// failure. The provider fingerprint can remain unchanged while a quiet or
     /// cooldown gate expires, so the monitor must not suppress the next pass.
@@ -449,7 +441,6 @@ actor SearchIngestService {
 
         var processed = 0
         var skipped = 0
-        var unchangedIncomplete = 0
         var hadIngestFailure = false
         var hadRetryableFailure = preflightRetryRequired
         var retryImmediately = preflightRetryRequired
@@ -463,8 +454,6 @@ actor SearchIngestService {
             }
             earliestRetryDate = min(earliestRetryDate ?? notBefore, notBefore)
         }
-        let rememberedIncomplete = incompleteJSONLBySource[source]
-        var incompleteRevisions: [String: SearchSourceRevision.File] = [:]
         /// Deterministic (input-order) stale directory-artifact anchors seen this pass.
         var staleAnchorPaths: [String] = []
         /// Standardized selected paths committed by revision-aware ingests this pass.
@@ -600,39 +589,18 @@ actor SearchIngestService {
                 }
             }
 
-            if let rememberedIncomplete,
-               rememberedIncomplete.dbGeneration == dbGenerationAtStart,
-               let previous = rememberedIncomplete.revisionsByPath[file.path] {
-                let logicalURL = URL(fileURLWithPath: file.path).standardizedFileURL
-                let storageURL = source == .codex
-                    ? (CodexRolloutStorage.storageURL(for: logicalURL) ?? logicalURL)
-                    : logicalURL
-                if storageURL.resolvingSymlinksInPath().path == previous.path,
-                   SessionFileStat.precise(from: storageURL) == previous.stat {
-                    incompleteRevisions[file.path] = previous
-                    unchangedIncomplete += 1
-                    skipped += 1
-                    hadIngestFailure = true
-                    continue
-                }
-            }
-
             let didIngest = await ingestFile(file, source: source, sourceRaw: sourceRaw,
                                               toolIOEnabled: toolIOEnabled, toolIOCutoffTS: toolIOCutoffTS)
             switch didIngest {
-            case .ingested(let selectedPath):
+            case .ingested:
                 processed += 1
                 if file.manifestRevision != nil {
-                    ingestedArtifactAnchors.insert(Self.standardizedPath(selectedPath))
+                    ingestedArtifactAnchors.insert(Self.standardizedPath(file.path))
                 }
             case .parseFailed:
                 skipped += 1
                 hadIngestFailure = true
                 markRetryRequired()
-            case .incompleteJSONL(let revision):
-                incompleteRevisions[file.path] = revision
-                skipped += 1
-                hadIngestFailure = true
             case .staleAnchor:
                 staleAnchorPaths.append(file.path)
                 skipped += 1
@@ -779,12 +747,6 @@ actor SearchIngestService {
         // aggregate as the early-out baseline for the next kick.
         let dbGenerationAtEnd = try? await db.searchIngestGeneration(source: sourceRaw)
         let currentGeneration = dbGenerationAtEnd == dbGenerationAtStart ? dbGenerationAtEnd : nil
-        if let currentGeneration, !incompleteRevisions.isEmpty {
-            incompleteJSONLBySource[source] = .init(dbGeneration: currentGeneration,
-                                                  revisionsByPath: incompleteRevisions)
-        } else {
-            incompleteJSONLBySource[source] = nil
-        }
         if !hadIngestFailure, let currentGeneration {
             lastCleanAggregateBySource[sourceRaw] = CleanIngestState(
                 aggregate: incomingAggregate,
@@ -802,7 +764,6 @@ actor SearchIngestService {
         }
 
         return Progress(processed: processed, total: total, skipped: skipped,
-                          unchangedIncomplete: unchangedIncomplete,
                           staleAnchorPaths: staleAnchorPaths)
     }
 
@@ -811,10 +772,10 @@ actor SearchIngestService {
     /// Outcome of one file's ingest attempt. A stale directory-artifact anchor stays
     /// distinct from a parse failure: both skip, but only staleness reports an anchor
     /// — and neither is ever remembered as a clean aggregate.
+    /// Keep this payload-free. The optimized build crashed releasing the returned path.
     private enum IngestFileOutcome {
-        case ingested(selectedPath: String)
+        case ingested
         case parseFailed
-        case incompleteJSONL(SearchSourceRevision.File)
         case staleAnchor
     }
 
@@ -832,8 +793,7 @@ actor SearchIngestService {
 
     /// Full-parses one file in the ingestion lane, builds the text of every field, and commits
     /// metadata, fields and passages atomically. The parsed session lives only for this call.
-    /// `.ingested` carries the written session path; `.parseFailed` and `.staleAnchor` both
-    /// count as skipped rather than processed.
+    /// An ingested directory artifact always writes to the validated input anchor.
     private func ingestFile(_ file: FileRef,
                              source: SessionSource,
                              sourceRaw: String,
@@ -924,7 +884,8 @@ actor SearchIngestService {
         if file.manifestRevision != nil {
             guard let resolveArtifact = source.descriptor.artifactRevision,
                   let current = resolveArtifact(url),
-                  Self.artifactAnchorMatches(file: file, revision: current) else {
+                  Self.artifactAnchorMatches(file: file, revision: current),
+                  Self.standardizedPath(session.filePath) == Self.standardizedPath(file.path) else {
                 return .staleAnchor
             }
         }
@@ -1010,7 +971,7 @@ actor SearchIngestService {
                 await economicsIndexer(file.metadata
                     ?? SearchCoordinator.searchRow(session, path: session.filePath, parsedMetadata: true))
             }
-            return .ingested(selectedPath: session.filePath)
+            return .ingested
         } catch {
             return .parseFailed
         }

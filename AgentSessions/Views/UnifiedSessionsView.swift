@@ -938,6 +938,7 @@ struct UnifiedSessionsView: View {
 	            mainSplitView
 	            cockpitFooter
 	        }
+            .modifier(HoldLayoutDuringLiveResize())
 	    }
 
     /// List controls and onboarding sit above the scrolling table, inside the list pane.
@@ -1100,12 +1101,6 @@ struct UnifiedSessionsView: View {
 
             TableColumn("Agent", value: \Session.sourceKey) { s in
                 cellSource(for: s)
-                    .contentShape(Rectangle())
-                    .onTapGesture(count: 2) {
-                        setActiveSelection(s.id, source: s.source, userInitiated: true)
-                        autoSelectEnabled = false
-                        focusActiveTerminal(for: s)
-                    }
             }
                 .width(min: showSourceColumn ? 90 : 0,
                        ideal: showSourceColumn ? 100 : 0,
@@ -1129,7 +1124,9 @@ struct UnifiedSessionsView: View {
                             standard: collapsedParents
                         )
                         groupFolding = .standard
-                    }
+                    },
+                    isSelected: selection == s.id,
+                    onOpenInCodex: canOpenInCodexApp(s) ? { openInCodexApp(s) } : nil
                     )
                     .equatable()
 	                    .contentShape(Rectangle())
@@ -1139,6 +1136,9 @@ struct UnifiedSessionsView: View {
 	                        autoSelectEnabled = false
 	                        NotificationCenter.default.post(name: .collapseInlineSearchIfEmpty, object: nil)
 	                    }
+                    // The tap above can keep the table from seeing a double-click in this
+                    // cell, so the cell opens the chat itself; CodexOpenThrottle drops a repeat.
+                    .simultaneousGesture(TapGesture(count: 2).onEnded { openInCodexAppFromList([s.id]) })
             }
             .width(min: showTitle ? 160 : 0,
                    ideal: showTitle ? 320 : 0,
@@ -1179,11 +1179,6 @@ struct UnifiedSessionsView: View {
                     display: display,
                     worktree: isNestedHierarchyRow ? nil : s.rowProjectWorktreeDisplayName
                 )
-                    .onTapGesture(count: 2) {
-                        if let selection = ProjectSelection.makeSelection(for: s, among: cachedRows) {
-                            applyProjectSelection(selection)
-                        }
-                    }
             }
             .width(min: showProject ? 120 : 0,
                    ideal: showProject ? 160 : 0,
@@ -1219,6 +1214,15 @@ struct UnifiedSessionsView: View {
             .scrollContentBackground(.hidden)
             .tint(UnifiedSessionsStyle.selectionAccent)
 	        .environment(\.defaultMinListRowHeight, 28)
+            // Return opens the selected Codex chat. If the table's primary action also reacts
+            // to Return, CodexOpenThrottle drops the second request.
+            .onKeyPress(.return) {
+                guard let id = selection, let session = cachedRowByID[id], canOpenInCodexApp(session) else {
+                    return .ignored
+                }
+                openInCodexApp(session)
+                return .handled
+            }
 		        .simultaneousGesture(TapGesture().onEnded {
 		            NotificationCenter.default.post(name: .collapseInlineSearchIfEmpty, object: nil)
 		        })
@@ -1242,6 +1246,7 @@ struct UnifiedSessionsView: View {
                     if s.source == .codex, !s.isSideChat {
                         Button("Continue in Codex Desktop") { openInCodexApp(s) }
                             .disabled(CodexResumeCoordinator.appSessionID(for: s) == nil)
+                            .keyboardShortcut("o", modifiers: .command)
                             .help("Continue this session in the local Codex Desktop. Codex Desktop must use the same session storage.")
                         Divider()
                     }
@@ -1324,6 +1329,8 @@ struct UnifiedSessionsView: View {
                     .disabled(true)
                     .help("Select a session with project metadata to filter")
             }
+        } primaryAction: { ids in
+            openInCodexAppFromList(ids)
         }
         .confirmationDialog(
             "Restore from Archive?",
@@ -3697,7 +3704,21 @@ struct UnifiedSessionsView: View {
         }
     }
 
+    /// Double-click or Return on a list row. Codex chats open in Codex Desktop;
+    /// other agents have no desktop chat, so their rows do nothing here.
+    private func openInCodexAppFromList(_ ids: Set<String>) {
+        guard ids.count == 1, let id = ids.first, let session = cachedRowByID[id],
+              canOpenInCodexApp(session) else { return }
+        openInCodexApp(session)
+    }
+
+    /// Cheap enough for every row: the session ID is checked when the chat is opened.
+    private func canOpenInCodexApp(_ session: Session) -> Bool {
+        session.source == .codex && !session.isSideChat
+    }
+
     private func openInCodexApp(_ session: Session) {
+        guard CodexOpenThrottle.allows(session.id) else { return }
         let presentingWindow = NSApp.keyWindow ?? NSApp.mainWindow
         Task { @MainActor in
             switch await CodexResumeCoordinator.shared.openInApp(session: session) {
@@ -4651,6 +4672,19 @@ struct TranscriptHostView: View {
     static let coveredSources = Set(SessionSource.allCases)
 }
 
+/// One double-click can reach the row twice (the title cell and the table, or two clicks
+/// on the row button). Codex Desktop needs only the first request for a chat.
+@MainActor
+private enum CodexOpenThrottle {
+    private static var last: (id: String, at: Date)?
+
+    static func allows(_ id: String, now: Date = Date()) -> Bool {
+        if let last, last.id == id, now.timeIntervalSince(last.at) < 1 { return false }
+        last = (id, now)
+        return true
+    }
+}
+
 // Session title cell with inline Antigravity refresh affordance (hover-only)
 private struct SessionTitleCell: View, Equatable {
     let session: Session
@@ -4663,6 +4697,8 @@ private struct SessionTitleCell: View, Equatable {
     let sideChatParentContext: String?
     let isExpanded: Bool
     let onToggleExpand: ((String) -> Void)?
+    let isSelected: Bool
+    let onOpenInCodex: (() -> Void)?
     @State private var hover: Bool = false
 
     static func == (lhs: SessionTitleCell, rhs: SessionTitleCell) -> Bool {
@@ -4682,6 +4718,8 @@ private struct SessionTitleCell: View, Equatable {
             && lhs.rowMeta == rhs.rowMeta
             && lhs.sideChatParentContext == rhs.sideChatParentContext
             && lhs.isExpanded == rhs.isExpanded
+            && lhs.isSelected == rhs.isSelected
+            && (lhs.onOpenInCodex == nil) == (rhs.onOpenInCodex == nil)
     }
 
     var body: some View {
@@ -4807,6 +4845,20 @@ private struct SessionTitleCell: View, Equatable {
             }
             .background(Color.clear)
             .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let onOpenInCodex, hover || isSelected {
+                Button(action: onOpenInCodex) {
+                    Label("Open in Codex", systemImage: "arrow.up.forward.app")
+                        .labelStyle(.titleAndIcon)
+                        .font(.system(size: 11, weight: .medium))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                // The list tints with the selection colour, which hides the label on a selected row.
+                .tint(isSelected ? Color.white : nil)
+                .fixedSize()
+                .help("Open this chat in Codex Desktop (⌘O)")
+            }
 
             if session.source == .antigravity {
                 AntigravityPreviewRefreshButton(
@@ -5244,7 +5296,13 @@ private struct UnifiedSearchFiltersView: View {
     @AppStorage(PreferencesKey.Agents.claudeEnabled) private var claudeAgentEnabled: Bool = true
     @FocusState private var searchFocus: SearchFocusTarget?
     @State private var focusRequestToken: Int = 0
+    /// What the field shows. Letters stay here until typing pauses, so a keystroke redraws
+    /// this view only; the list, the transcript and the search see the text when it is handed on.
+    @State private var fieldText: String = ""
     private enum SearchFocusTarget: Hashable { case field, clear }
+
+    /// How long typing must pause before the list, the transcript and the search update.
+    static let typingPause: TimeInterval = 0.5
 
     private var shortcutHint: some View {
         Text("⌥⌘F")
@@ -5281,7 +5339,7 @@ private struct UnifiedSearchFiltersView: View {
                     .onChange(of: search.field) { _, _ in startSearchImmediate() }
 
                 // Use an AppKit-backed text field to ensure focus works inside a toolbar
-                ToolbarSearchTextField(text: $unified.queryDraft,
+                ToolbarSearchTextField(text: $fieldText,
                                    placeholder: String(localized: "Search sessions",
                                                        comment: "Placeholder in the global session-list search field, distinct from Find in the open transcript."),
                                    isFirstResponder: Binding(get: { searchFocus == .field },
@@ -5295,7 +5353,7 @@ private struct UnifiedSearchFiltersView: View {
                     .frame(minWidth: 64)
                     .help(searchHelpText)
 
-                if unified.queryDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if fieldText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     ViewThatFits(in: .horizontal) {
                         shortcutHint
                         Color.clear.frame(width: 0, height: 0)
@@ -5336,24 +5394,29 @@ private struct UnifiedSearchFiltersView: View {
             .help(searchHelpText)
             .frame(maxWidth: .infinity, alignment: .leading)
             .onAppear {
+                fieldText = unified.queryDraft
                 if searchState.query != unified.queryDraft {
                     searchState.query = unified.queryDraft
                 }
             }
-            .onChange(of: unified.queryDraft) { _, newValue in
+            .onChange(of: fieldText) { _, newValue in
                 TypingActivity.shared.bump()
+                if newValue == unified.queryDraft {
+                    // Typed back to what is already shown, or set from the query below.
+                    searchDebouncer?.cancel()
+                    searchDebouncer = nil
+                } else {
+                    scheduleSearch()
+                }
+            }
+            .onChange(of: unified.queryDraft) { _, newValue in
+                // Handed on from the field, or cleared elsewhere (the transcript, a filter).
+                if fieldText != newValue { fieldText = newValue }
                 if searchState.query != newValue {
                     searchState.query = newValue
                 }
-                let q = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
-                if q.isEmpty {
+                if newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     search.clear()
-                } else {
-                    if FeatureFlags.increaseDeepSearchDebounce {
-                        scheduleSearch()
-                    } else {
-                        runSearch(false)
-                    }
                 }
             }
             .onChange(of: searchState.query) { _, newValue in
@@ -5401,22 +5464,34 @@ private struct UnifiedSearchFiltersView: View {
     }
 
     private func startSearchImmediate() {
-        searchDebouncer?.cancel()
-        searchDebouncer = nil
+        handOnFieldText()
         runSearch(true)
     }
 
+    /// Waits for typing to pause, then updates the list and transcript and starts the search.
     private func scheduleSearch() {
         searchDebouncer?.cancel()
-        let work = DispatchWorkItem { runSearch(false) }
+        let work = DispatchWorkItem {
+            handOnFieldText()
+            if !unified.queryDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                runSearch(false)
+            }
+        }
         searchDebouncer = work
-        let delay: TimeInterval = FeatureFlags.increaseDeepSearchDebounce ? 0.28 : 0.15
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.typingPause, execute: work)
+    }
+
+    private func handOnFieldText() {
+        searchDebouncer?.cancel()
+        searchDebouncer = nil
+        if unified.queryDraft != fieldText { unified.queryDraft = fieldText }
+        if searchState.query != fieldText { searchState.query = fieldText }
     }
 
     private func clearSearchFromField() {
         searchDebouncer?.cancel()
         searchDebouncer = nil
+        fieldText = ""
         unified.queryDraft = ""
         unified.query = ""
         unified.recomputeNow()
@@ -5495,6 +5570,8 @@ struct SessionListHeader: View {
                                   searchDebouncer: $searchDebouncer)
             if hasQuery || !scope.isEmpty {
                 SessionSearchFeedback(search: search, hasQuery: hasQuery, scope: scope) {
+                    // Hand on text still waiting for typing to pause, so this searches what is typed.
+                    if let pending = searchDebouncer, !pending.isCancelled { pending.perform() }
                     searchDebouncer?.cancel()
                     searchDebouncer = nil
                     runSearch(true)
