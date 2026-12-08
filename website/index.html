@@ -8,6 +8,7 @@
 <link rel="canonical" href="https://autonomath.github.io/SessionRecall/">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#EBEFF3">
+<link rel="preload" as="image" href="shots/sessionrecall-transcript.webp" type="image/webp">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Autonomath">
 <meta property="og:title" content="SessionRecall: find the AI coding session you remember">
@@ -175,19 +176,178 @@
     ol.steps > li { grid-template-columns: 1fr; }
     ol.steps > li::before { font-size: 30px; }
   }
+
+  /* Screenshots and navigation (added December 2026) */
+  .topnav { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 0 0; }
+  .brand { display: inline-flex; align-items: center; gap: 10px; font-family: var(--serif); font-size: 22px; color: var(--ink); text-decoration: none; }
+  .brand img { width: 28px; height: 28px; }
+  .topnav nav { display: flex; align-items: center; gap: 22px; font-size: 15px; }
+  .topnav nav a { color: var(--muted); text-decoration: none; }
+  .topnav nav a:hover { color: var(--ink); }
+  .topnav nav a.dl { color: var(--panel); padding: 7px 14px; font-size: 14px; }
+  header.hero.v2 { position: relative; padding: 0 0 72px; overflow: hidden; }
+  header.hero.v2::before { content: ""; position: absolute; inset: 360px -20% auto; height: 760px; background: radial-gradient(closest-side, rgba(31, 85, 168, 0.16), rgba(31, 85, 168, 0) 70%), radial-gradient(closest-side at 70% 40%, rgba(255, 213, 74, 0.28), rgba(255, 213, 74, 0) 70%); pointer-events: none; }
+  .hero-copy { position: relative; max-width: 820px; margin: 0 auto; padding: 64px 0 0; text-align: center; }
+  .hero-copy h1 { font-size: clamp(42px, 6vw, 72px); line-height: 1.02; margin: 0 0 22px; }
+  .hero-copy .lede { margin: 0 auto 24px; }
+  .hero-copy .get { justify-content: center; }
+  .hero-copy .note { margin: 0 auto; }
+  .kicker { display: inline-block; font-size: 14px; color: var(--muted); background: var(--panel); border: 1px solid var(--faint); border-radius: 999px; padding: 4px 12px; margin: 0 0 22px; }
+  .shot { position: relative; margin: 52px auto 0; max-width: 1200px; }
+  .shot .frame { position: relative; }
+  .shot img { display: block; width: 100%; height: auto; border-radius: 12px; background: var(--panel); box-shadow: 0 0 0 1px rgba(22, 32, 42, 0.10), 0 40px 90px -40px rgba(22, 32, 42, 0.55), 0 14px 30px -18px rgba(22, 32, 42, 0.30); }
+  .shot figcaption { margin: 18px auto 0; text-align: center; color: var(--muted); font-size: 14px; max-width: 46em; }
+  .pin { position: absolute; transform: translate(-50%, -50%); width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--panel); font-size: 14px; line-height: 1; box-shadow: 0 0 0 4px rgba(255, 213, 74, 0.95), 0 6px 14px rgba(22, 32, 42, 0.35); }
+  .legend { list-style: none; counter-reset: pin; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 22px; margin: 30px 0 0; padding: 0; }
+  .legend li { counter-increment: pin; display: grid; grid-template-columns: 28px 1fr; gap: 10px; font-size: 15px; line-height: 1.45; color: var(--muted); }
+  .legend li::before { content: counter(pin); width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--panel); font-size: 13px; margin-top: 1px; }
+  .legend b { color: var(--ink); font-weight: 400; }
+  section.feature { padding: 88px 0; }
+  .feature-head { max-width: 46em; margin: 0 0 8px; }
+  .eyebrow { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--link); margin: 0 0 10px; }
+  .hist { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; align-items: center; }
+  .keys { list-style: none; margin: 22px 0 0; padding: 0; }
+  .keys li { display: grid; grid-template-columns: 34px 1fr; gap: 12px; padding: 12px 0; border-top: 1px solid var(--rule); font-size: 16px; }
+  .keys li:last-child { border-bottom: 1px solid var(--rule); }
+  .sw { width: 26px; height: 14px; border-radius: 3px; margin-top: 5px; }
+  .sw.prompt { background: #3B82F0; width: 12px; height: 20px; margin-top: 2px; margin-left: 7px; }
+  .sw.agent { background: #C4AB88; background-image: repeating-linear-gradient(90deg, transparent 0 7px, rgba(255,255,255,0.7) 7px 8px); }
+  .sw.match { background: radial-gradient(circle, #F2C21B 0 4px, transparent 4.5px) 0 50% / 13px 14px repeat-x; }
+  .sw.view { background: rgba(22, 32, 42, 0.06); border: 1.5px solid #9AA3AD; }
+  .crops { display: grid; gap: 18px; }
+  .crops figure { margin: 0; }
+  .crops img { display: block; width: 100%; height: auto; border-radius: 10px; background: var(--panel); box-shadow: 0 0 0 1px rgba(22, 32, 42, 0.10), 0 24px 60px -32px rgba(22, 32, 42, 0.5); }
+  .crops .strip img { border-radius: 8px; padding: 10px 12px; }
+  .crops figcaption { font-size: 14px; color: var(--muted); margin-top: 10px; }
+  .agents { background: var(--panel); }
+  .agents .feats > div { background: var(--ground); }
+  @media (max-width: 900px) {
+    .legend { grid-template-columns: 1fr 1fr; }
+    .hist { grid-template-columns: 1fr; gap: 32px; }
+    .topnav nav a:not(.dl) { display: none; }
+    .hero-copy { padding-top: 44px; }
+  }
+  @media (max-width: 560px) {
+    .legend { grid-template-columns: 1fr; }
+    .pin { width: 20px; height: 20px; font-size: 11px; box-shadow: 0 0 0 3px rgba(255, 213, 74, 0.95); }
+    .shot { margin-top: 36px; }
+    section.feature { padding: 56px 0; }
+  }
+
 </style>
 </head>
 <body>
-
-<header class="hero">
-  <div class="wrap hero-grid">
-    <div>
-      <h1>Session<span>Recall</span></h1>
-      <p class="lede">Your AI coding agents save every session on your Mac. SessionRecall puts Codex, Claude Code, Cursor and 13 other agents in one list, and its search finds the chat you remember, shows the passage that matched, and opens the chat there.</p>
-      <p class="get"><a class="dl" href="https://github.com/autonomath/SessionRecall/releases/latest">Download SessionRecall 1.3</a><span>Signed and notarized · macOS 14 or later · <a href="https://github.com/autonomath/SessionRecall">source</a></span></p>
-      <p class="note">Compared with Agent Sessions 6.6 and with the search built into the Codex app, on one Mac with about 6,300 agent sessions: 17 everyday searches anyone might type, and 28 private ones. Everything stays on your Mac.</p>
+<header class="hero v2">
+  <div class="wrap">
+    <div class="topnav">
+      <a class="brand" href="./"><img src="favicon.svg" alt="" width="28" height="28">SessionRecall</a>
+      <nav aria-label="On this page">
+        <a href="#search">Search</a>
+        <a href="#history">Session history</a>
+        <a href="#results">Results</a>
+        <a href="#install">Install</a>
+        <a class="dl" href="https://github.com/autonomath/SessionRecall/releases/latest">Download</a>
+      </nav>
     </div>
-    <div class="demo" aria-labelledby="demo-title">
+    <div class="hero-copy">
+      <p class="kicker">Free Mac app · Codex, Claude Code, Cursor and 13 more agents</p>
+      <h1>Find the agent session you remember</h1>
+      <p class="lede">Your AI coding agents save every session on your Mac. SessionRecall puts them in one list, finds the chat you remember, shows the passage that matched, and opens the chat there.</p>
+      <p class="get"><a class="dl" href="https://github.com/autonomath/SessionRecall/releases/latest">Download SessionRecall 1.3</a><span>Signed and notarized · macOS 14 or later · <a href="https://github.com/autonomath/SessionRecall">source</a></span></p>
+      <p class="note">Open source. Everything stays on your Mac.</p>
+    </div>
+    <figure class="shot">
+      <div class="frame">
+        <img src="shots/sessionrecall-transcript.webp" width="1440" height="900" alt="SessionRecall with a list of development chats for SessionRecall, Lock Anyway and other Autonomath apps. The chat Fix lag during window resizing is open, its history drawn as a bar across the top and a rail down the side.">
+        <span class="pin" style="left:44.5%;top:6.4%">1</span>
+        <span class="pin" style="left:35%;top:31.4%">2</span>
+        <span class="pin" style="left:62%;top:3.6%">3</span>
+        <span class="pin" style="left:96.2%;top:52%">4</span>
+      </div>
+      <figcaption>Real development chats from building SessionRecall and the other Autonomath apps, opened in SessionRecall 1.3.</figcaption>
+    </figure>
+    <ol class="legend">
+      <li><span><b>One list for every agent.</b> Sessions from all your coding agents, newest first, with the project and length.</span></li>
+      <li><span><b>Open in Codex.</b> Double-click a Codex chat, press Return or ⌘O to continue it in the Codex app.</span></li>
+      <li><span><b>The history bar.</b> Every prompt opens a slot and the agent's work fills it, so you can jump to any turn.</span></li>
+      <li><span><b>The rail.</b> The same session down the side, each part as tall as its text, like the scroll bar.</span></li>
+    </ol>
+  </div>
+</header>
+
+<section class="feature" id="search" aria-labelledby="search-title">
+  <div class="wrap">
+    <div class="feature-head">
+      <p class="eyebrow">Search</p>
+      <h2 class="big" id="search-title">Type what you remember. The chat you meant comes first.</h2>
+      <p class="intro">Every word of every session is indexed, tool output included. Results are ranked, and each one shows the passage that matched and the part of the chat it came from.</p>
+    </div>
+    <figure class="shot">
+      <div class="frame">
+        <img src="shots/sessionrecall-search.webp" width="1440" height="900" loading="lazy" alt="SessionRecall searching for dock icon window. The chat Fix SessionRecall window not opening is first, with the matching prompt quoted under it. Counts above the list split the 12 matching chats by title, prompts, replies, tool calls and tool output. The open chat highlights the word window, and yellow dots on its history bar mark every match.">
+        <span class="pin" style="left:37.6%;top:8.1%">1</span>
+        <span class="pin" style="left:8.5%;top:16.6%">2</span>
+        <span class="pin" style="left:52%;top:10.6%">3</span>
+        <span class="pin" style="left:84.6%;top:31.2%">4</span>
+      </div>
+      <figcaption>The search “dock icon window” across thirteen real chats from building SessionRecall, Lock Anyway and HDR Always On.</figcaption>
+    </figure>
+    <ol class="legend">
+      <li><span><b>Where the words were found.</b> Narrow to the title, your prompts, replies, tool calls or tool output.</span></li>
+      <li><span><b>The passage that matched,</b> labelled with its part, under every result.</span></li>
+      <li><span><b>Every match in the chat,</b> marked along the history bar and the rail.</span></li>
+      <li><span><b>The chat opens on the match.</b> The arrows step through the rest.</span></li>
+    </ol>
+  </div>
+</section>
+
+<section class="feature" id="history" aria-labelledby="history-title">
+  <div class="wrap hist">
+    <div>
+      <p class="eyebrow">Session history</p>
+      <h2 class="big" id="history-title">See the whole session before you scroll it</h2>
+      <p class="intro" style="margin-bottom:0">A long agent session can run to hundreds of tool calls between two prompts. SessionRecall draws the whole session as marks, across the top, down the side or both, so you can see its shape and go straight to the part you want.</p>
+      <ul class="keys">
+        <li><span class="sw prompt"></span><span><b style="font-weight:400">Your prompts</b> are drawn large, because they are what you aim for.</span></li>
+        <li><span class="sw agent"></span><span><b style="font-weight:400">The agent's replies and tool calls</b> fill the rest. On the bar every turn gets its own slot, so a prompt after 300 tool calls is as easy to hit as one after a short reply.</span></li>
+        <li><span class="sw match"></span><span><b style="font-weight:400">Search and Find matches</b> appear as dots, so you can see where a word comes up before you go there.</span></li>
+        <li><span class="sw view"></span><span><b style="font-weight:400">The part on screen</b> is outlined. Click a mark to go there, or drag along the bar. Point at a mark to see what it is and its first words.</span></li>
+      </ul>
+    </div>
+    <div class="crops">
+      <figure>
+        <img src="shots/event-scroll-search.webp" width="772" height="470" loading="lazy" alt="The top of an open chat in SessionRecall: the find bar reads dock icon window, 50 of 53, and yellow dots above the history bar show where the matches are. Below, the word window is highlighted in the agent's reply.">
+        <figcaption>Searching a real SessionRecall chat about search typing lag: 53 matches, each one a dot on the bar.</figcaption>
+      </figure>
+      <figure class="strip">
+        <img src="shots/event-strip-long.webp" width="866" height="44" loading="lazy" alt="A history bar with four prompts. The third turn holds a long run of tool calls, drawn as narrow ticks, and the outlined box shows the part on screen.">
+        <figcaption>A longer chat about opening chats in Codex: four prompts, with one turn of over a hundred tool calls squeezed into its slot.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+
+<section aria-labelledby="what-title" class="agents">
+  <div class="wrap">
+    <h2 class="big" id="what-title">One app for every agent's history</h2>
+    <p class="intro">Codex, Claude Code, Cursor and the other coding agents each save their sessions as files on your Mac, in their own formats and folders. SessionRecall reads them where they are and shows them side by side. Nothing is uploaded.</p>
+    <div class="feats">
+      <div><h3>Every agent in one list</h3><p>Codex, Claude Code, Cursor, GitHub Copilot CLI, OpenCode, Cline and ten more, read from the files they already write.</p></div>
+      <div><h3>Search that ranks</h3><p>Every word of every session is indexed, tool output included. The chat you meant comes first, with the passage that matched.</p></div>
+      <div><h3>Read and resume</h3><p>Each turn shows the prompt and the answer, with tool calls a click away. Resume supported sessions in Terminal, iTerm2, Warp, Ghostty or Macterm.</p></div>
+      <div><h3>See what it costs</h3><p>The Quota Meter shows which Codex or Claude session is using up your limits. Session Info lists models, tokens and API-equivalent cost.</p></div>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="real-title" id="results">
+  <div class="wrap">
+    <p class="eyebrow">Measured</p>
+    <h2 class="big">Measured on 6,300 real sessions</h2>
+    <p class="intro">Compared with Agent Sessions 6.6 and with the search built into the Codex app, on one Mac with about 6,300 agent sessions: 17 everyday searches anyone might type, and 28 private ones. Pick an example to see where each app put the chat you meant.</p>
+    <div style="margin:0 0 64px">
+      <div class="demo" aria-labelledby="demo-title">
       <h2 id="demo-title">The same search in three apps</h2>
       <div class="picker" role="group" aria-label="Example search">
         <button type="button" data-ex="0" aria-pressed="true">A rough description</button>
@@ -202,24 +362,9 @@
       </div>
       <p class="verdict" id="verdict" aria-live="polite"></p>
     </div>
-  </div>
-</header>
-
-<section aria-labelledby="what-title">
-  <div class="wrap">
-    <h2 class="big" id="what-title">One app for every agent's history</h2>
-    <p class="intro">Codex, Claude Code, Cursor and the other coding agents each save their sessions as files on your Mac, in their own formats and folders. SessionRecall reads them where they are and shows them side by side. Nothing is uploaded.</p>
-    <div class="feats">
-      <div><h3>Every agent in one list</h3><p>Codex, Claude Code, Cursor, GitHub Copilot CLI, OpenCode, Cline and ten more, read from the files they already write.</p></div>
-      <div><h3>Search that ranks</h3><p>Every word of every session is indexed, tool output included. The chat you meant comes first, with the passage that matched.</p></div>
-      <div><h3>Read and resume</h3><p>Each turn shows the prompt and the answer, with tool calls a click away. Resume supported sessions in Terminal, iTerm2, Warp, Ghostty or Macterm.</p></div>
-      <div><h3>See what it costs</h3><p>The Quota Meter shows which Codex or Claude session is using up your limits. Session Info lists models, tokens and API-equivalent cost.</p></div>
     </div>
-  </div>
-</section>
 
-<section aria-labelledby="real-title">
-  <div class="wrap">
+
     <div class="top">
       <div>
         <h2 class="big" id="real-title">17 searches anyone might type</h2>
@@ -363,7 +508,7 @@
       </ul>
     </div>
     <div>
-      <h2 class="big" id="up-title">Install</h2>
+      <h2 class="big" id="up-title"><a id="install"></a>Install</h2>
       <p><a class="dl" href="https://github.com/autonomath/SessionRecall/releases/latest">Download SessionRecall 1.3</a></p>
       <ul>
         <li>Open the disk image and drag SessionRecall to Applications. It is signed with a Developer ID and notarized by Apple.</li>
