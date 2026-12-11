@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## SessionRecall 1.4 - 2026-12-11
+
+- Search can be limited by date. Type older:2m, newer:1w, before:2026-10-01 or after:2026-10-01 in the session search field, with h, d, w, m (months) or y, to keep chats by the date the list shows; Gmail's older_than: and newer_than: work too, and a filter alone lists every chat it lets through. "network older:2m" finds chats about networks last active more than two months ago.
+- Search options, from the button in the search field or Search > Search Options… (⌥⌘O), builds a search without typed syntax: words, an exact phrase, Last active (Past day, Past week, Past month, Past 3 months, Past year, Older than 1, 3 or 6 months or 1 year, or your own number of days, weeks, months or years, or two days), the part of the chats to search, a project (with the twelve most recently active ones a click away), a folder and side chats. Search writes the query into the field, where you can read and change it.
+- While a search holds filters, each one shows as a chip under the search field. The x takes that filter out and searches again; a click on the chip opens Search options.
+- Opening a chat goes back to it for every agent that has a way back, not only Codex. Double-click, Return, ⌘O (the Session menu item is now Open) and the row button open Codex chats in Codex Desktop, bring a running Claude Code, OpenCode or Antigravity CLI chat's iTerm2 tab forward, resume other resumable chats in your terminal, and bring the Antigravity or Claude Desktop app forward.
+- Claude usage no longer resends a token the usage endpoint already rejected. Once Claude Code renewed its saved token, SessionRecall could keep asking with the old one and show "no active session" for many minutes; it now waits for the renewed token and uses it on the next try.
+
 ## SessionRecall 1.3.1 - 2026-12-08
 
 - A new install builds its search index again. Two leftover Agent Sessions upgrade steps ran on every first launch: one deleted the index files while the app had them open, so no chat was ever indexed, and the other showed an "Analytics Is Now On Demand" alert that held up the session scan until it was dismissed.

@@ -134,3 +134,40 @@ final class SearchCoordinatorVerificationTests: XCTestCase {
         XCTAssertFalse(coordinator.wasCanceled)
     }
 }
+
+
+@MainActor
+extension SearchCoordinatorVerificationTests {
+    func testDateFiltersNarrowSearchAndAnUnreadableDateIsReported() async throws {
+        let now = Date()
+        func dated(_ session: Session, daysAgo: Double) -> Session {
+            let date = now.addingTimeInterval(-daysAgo * 86_400)
+            return Session(id: session.id, source: session.source, startTime: date, endTime: date, model: nil,
+                           filePath: session.filePath, eventCount: 1, events: [], cwd: nil, repoName: nil,
+                           lightweightTitle: "Fixture")
+        }
+        let old = dated(try row("old", text: "needle"), daysAgo: 90)
+        let recent = dated(try row("recent", text: "needle"), daysAgo: 3)
+        let coordinator = SearchCoordinator(store: VerificationStore(), db: nil)
+
+        coordinator.start(query: "needle older:2m", filters: Filters(query: "needle older:2m"), allowed: [.claude],
+                          enableDeepScan: true, all: [old, recent])
+        try await settled(coordinator)
+        XCTAssertNil(coordinator.queryError)
+        XCTAssertEqual(coordinator.eligibleCount, 1)
+        XCTAssertEqual(coordinator.results.map(\.id), ["old"])
+
+        // A filter alone lists every session it lets through.
+        coordinator.start(query: "newer:1w", filters: Filters(query: "newer:1w"), allowed: [.claude],
+                          enableDeepScan: false, all: [old, recent])
+        try await settled(coordinator)
+        XCTAssertEqual(coordinator.results.map(\.id), ["recent"])
+
+        coordinator.start(query: "needle older:2x", filters: Filters(query: "needle older:2x"), allowed: [.claude],
+                          enableDeepScan: true, all: [old, recent])
+        try await settled(coordinator)
+        XCTAssertNotNil(coordinator.queryError)
+        XCTAssertTrue(coordinator.results.isEmpty)
+    }
+}
+

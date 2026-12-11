@@ -674,10 +674,15 @@ enum FilterEngine {
         let effectiveRepo = filters.repoName ?? parsed.repo
         let pathSubstr = filters.pathContains ?? parsed.path
 
-        // Date range: compare session endTime first (modified), fallback to startTime
-        let ref = session.endTime ?? session.startTime
-        if let from = filters.dateFrom, let t = ref, t < from { return false }
-        if let to = filters.dateTo, let t = ref, t > to { return false }
+        // Date range, from the filters and from older:, newer:, before: and after: in the query.
+        // Compared with the date the list shows; a session with no date at all is kept.
+        let from = [filters.dateFrom, parsed.dateFrom].compactMap { $0 }.max()
+        let to = [filters.dateTo, parsed.dateTo].compactMap { $0 }.min()
+        if from != nil || to != nil, session.endTime != nil || session.startTime != nil {
+            let t = session.modifiedAt
+            if let from, t < from { return false }
+            if let to, t > to { return false }
+        }
 
         if let m = filters.model, !m.isEmpty, session.model != m { return false }
 
@@ -778,6 +783,8 @@ enum FilterEngine {
         let repo: String?
         let path: String?
         let sideChatsOnly: Bool
+        var dateFrom: Date? = nil
+        var dateTo: Date? = nil
     }
 
     static func parseOperators(_ q: String) -> ParsedQuery {
@@ -788,6 +795,7 @@ enum FilterEngine {
             return ParsedQuery(freeText: q, repo: nil, path: nil, sideChatsOnly: false)
         }
         return ParsedQuery(freeText: metadata.freeText, repo: metadata.repo,
-                           path: metadata.path, sideChatsOnly: metadata.sideChatsOnly)
+                           path: metadata.path, sideChatsOnly: metadata.sideChatsOnly,
+                           dateFrom: metadata.modifiedAfter, dateTo: metadata.modifiedBefore)
     }
 }

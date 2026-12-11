@@ -951,6 +951,15 @@ struct UnifiedSessionsView: View {
             .background(Self.listPaneBackground)
             .overlay(alignment: .bottom) { paneHairline(.horizontal) }
 
+            let filterTokens = SearchFilterToken.all(in: unified.queryDraft)
+            if !filterTokens.isEmpty {
+                SearchFilterChipsBar(tokens: filterTokens,
+                                     remove: { removeSearchFilter($0) },
+                                     edit: { searchState.showOptions = true })
+                    .background(Self.listPaneBackground)
+                    .overlay(alignment: .bottom) { paneHairline(.horizontal) }
+            }
+
             if !unified.queryDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, searchCoordinator.isRanked {
                 SearchScopeBar(search: searchCoordinator,
                                query: unified.queryDraft.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -1125,7 +1134,8 @@ struct UnifiedSessionsView: View {
                         groupFolding = .standard
                     },
                     isSelected: selection == s.id,
-                    onOpenInCodex: canOpenInCodexApp(s) ? { openInCodexApp(s) } : nil
+                    openAction: rowOpenAction(for: s),
+                    onOpen: { openChat(s) }
                     )
                     .equatable()
 	                    .contentShape(Rectangle())
@@ -1136,8 +1146,8 @@ struct UnifiedSessionsView: View {
 	                        NotificationCenter.default.post(name: .collapseInlineSearchIfEmpty, object: nil)
 	                    }
                     // The tap above can keep the table from seeing a double-click in this
-                    // cell, so the cell opens the chat itself; CodexOpenThrottle drops a repeat.
-                    .simultaneousGesture(TapGesture(count: 2).onEnded { openInCodexAppFromList([s.id]) })
+                    // cell, so the cell opens the chat itself; OpenThrottle drops a repeat.
+                    .simultaneousGesture(TapGesture(count: 2).onEnded { openChatFromList([s.id]) })
             }
             .width(min: showTitle ? 160 : 0,
                    ideal: showTitle ? 320 : 0,
@@ -1213,13 +1223,13 @@ struct UnifiedSessionsView: View {
             .scrollContentBackground(.hidden)
             .tint(UnifiedSessionsStyle.selectionAccent)
 	        .environment(\.defaultMinListRowHeight, 28)
-            // Return opens the selected Codex chat. If the table's primary action also reacts
-            // to Return, CodexOpenThrottle drops the second request.
+            // Return opens the selected chat. If the table's primary action also reacts
+            // to Return, OpenThrottle drops the second request.
             .onKeyPress(.return) {
-                guard let id = selection, let session = cachedRowByID[id], canOpenInCodexApp(session) else {
+                guard let id = selection, let session = cachedRowByID[id], rowOpenAction(for: session) != nil else {
                     return .ignored
                 }
-                openInCodexApp(session)
+                openChat(session)
                 return .handled
             }
 		        .simultaneousGesture(TapGesture().onEnded {
@@ -1329,7 +1339,7 @@ struct UnifiedSessionsView: View {
                     .help("Select a session with project metadata to filter")
             }
         } primaryAction: { ids in
-            openInCodexAppFromList(ids)
+            openChatFromList(ids)
         }
         .confirmationDialog(
             "Restore from Archive?",
@@ -2229,9 +2239,7 @@ struct UnifiedSessionsView: View {
         return .init(
             resume: canResumeSelectedSession,
             copyResumeCommand: session.map { canCopyResumeCommand($0) } ?? false,
-            openInCodexDesktop: session.map { session in
-                session.source == .codex && !session.isSideChat && CodexResumeCoordinator.appSessionID(for: session) != nil
-            } ?? false,
+            open: session.map { rowOpenAction(for: $0) != nil } ?? false,
             setFolding: !currentExpandableParentIDs.isEmpty
         )
     }
@@ -2243,10 +2251,8 @@ struct UnifiedSessionsView: View {
             copyResumeCommand: {
                 if let session = selectedSession, canCopyResumeCommand(session) { copyResumeCommand(session) }
             },
-            openInCodexDesktop: {
-                if let session = selectedSession, session.source == .codex, !session.isSideChat {
-                    openInCodexApp(session)
-                }
+            open: {
+                if let session = selectedSession { openChat(session) }
             },
             setFolding: { applyGroupFolding($0) }
         )
@@ -3689,35 +3695,75 @@ struct UnifiedSessionsView: View {
     }
 
     private func openAntigravityDesktop() {
+        openDesktopApp(bundleIdentifier: "com.google.antigravity",
+                       notInstalled: String(localized: "Antigravity desktop is not installed."),
+                       couldNotOpen: String(localized: "Could not open Antigravity desktop."))
+    }
+
+    private func openClaudeDesktop() {
+        openDesktopApp(bundleIdentifier: "com.anthropic.claudefordesktop",
+                       notInstalled: String(localized: "Claude Desktop is not installed.",
+                                            comment: "Alert when a Claude Desktop chat is opened but the app is missing."),
+                       couldNotOpen: String(localized: "Could not open Claude Desktop.",
+                                            comment: "Alert when macOS fails to open the Claude Desktop app."))
+    }
+
+    private func openDesktopApp(bundleIdentifier: String, notInstalled: String, couldNotOpen: String) {
         let presentingWindow = NSApp.keyWindow ?? NSApp.mainWindow
-        guard let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.antigravity") else {
-            showActionAlert(message: String(localized: "Antigravity desktop is not installed."), in: presentingWindow)
+        guard let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier) else {
+            showActionAlert(message: notInstalled, in: presentingWindow)
             return
         }
         Task { @MainActor in
             do {
                 _ = try await NSWorkspace.shared.openApplication(at: appURL, configuration: NSWorkspace.OpenConfiguration())
             } catch {
-                showActionAlert(message: String(localized: "Could not open Antigravity desktop."), in: presentingWindow)
+                showActionAlert(message: couldNotOpen, in: presentingWindow)
             }
         }
     }
 
-    /// Double-click or Return on a list row. Codex chats open in Codex Desktop;
-    /// other agents have no desktop chat, so their rows do nothing here.
-    private func openInCodexAppFromList(_ ids: Set<String>) {
-        guard ids.count == 1, let id = ids.first, let session = cachedRowByID[id],
-              canOpenInCodexApp(session) else { return }
-        openInCodexApp(session)
+    /// What double-click, Return, Command-O and the row button do: go back to the chat
+    /// wherever it lives. Runs for every visible row, so it avoids reading files.
+    private func rowOpenAction(for session: Session) -> RowOpenAction? {
+        if session.source == .codex { return session.isSideChat ? nil : .codexDesktop }
+        // Neither app can open one particular chat, so bring the app forward.
+        if AntigravitySessionIDHelper.isDesktop(session) { return .antigravityApp }
+        if session.isClaudeDesktopSession { return .claudeApp }
+        let resumable: Bool
+        switch session.source {
+        // Their full checks read files; openChat runs them before resuming.
+        case .antigravity: resumable = AntigravitySessionIDHelper.isCLI(session)
+        case .qwen: resumable = session.source.descriptor.supportsResume
+        default: resumable = canResumeSession(session)
+        }
+        guard resumable else { return nil }
+        // Resume does not check whether the chat is still running, and a second copy
+        // would write to the same chat, so a running chat's terminal comes forward instead.
+        if isSessionLive(session) {
+            return terminalFocusAvailability(for: session).canFocus ? .focusTerminal : .runningElsewhere
+        }
+        return .resume
     }
 
-    /// Cheap enough for every row: the session ID is checked when the chat is opened.
-    private func canOpenInCodexApp(_ session: Session) -> Bool {
-        session.source == .codex && !session.isSideChat
+    private func openChatFromList(_ ids: Set<String>) {
+        guard ids.count == 1, let id = ids.first, let session = cachedRowByID[id] else { return }
+        openChat(session)
+    }
+
+    private func openChat(_ session: Session) {
+        guard let action = rowOpenAction(for: session), OpenThrottle.allows(session.id) else { return }
+        switch action {
+        case .codexDesktop: openInCodexApp(session)
+        // Shows why when the terminal cannot be brought forward.
+        case .focusTerminal, .runningElsewhere: focusActiveTerminal(for: session)
+        case .resume: if canResumeSession(session) { resume(session) }
+        case .antigravityApp: openAntigravityDesktop()
+        case .claudeApp: openClaudeDesktop()
+        }
     }
 
     private func openInCodexApp(_ session: Session) {
-        guard CodexOpenThrottle.allows(session.id) else { return }
         let presentingWindow = NSApp.keyWindow ?? NSApp.mainWindow
         Task { @MainActor in
             switch await CodexResumeCoordinator.shared.openInApp(session: session) {
@@ -4106,6 +4152,21 @@ struct UnifiedSessionsView: View {
 
     private func restartSearchForActiveQuery() {
         runSessionSearch(deepScan: searchCoordinator.deepScanEnabled)
+    }
+
+    /// Takes one filter out of the search, from the x on its chip, and searches again.
+    private func removeSearchFilter(_ token: SearchFilterToken) {
+        let query = SearchFilterToken.removing(token, from: unified.queryDraft)
+        unified.queryDraft = query
+        if searchState.query != query { searchState.query = query }
+        searchState.replaceFieldText(query)
+        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            unified.query = ""
+            unified.recomputeNow()
+            searchCoordinator.clear()
+        } else {
+            runSessionSearch(deepScan: true)
+        }
     }
 
     private func restartSearchForSideChatDatasetChangeIfNeeded() {
@@ -4671,10 +4732,15 @@ struct TranscriptHostView: View {
     static let coveredSources = Set(SessionSource.allCases)
 }
 
+/// How a list row goes back to its chat; chosen by `UnifiedSessionsView.rowOpenAction(for:)`.
+private enum RowOpenAction: Equatable {
+    case codexDesktop, resume, focusTerminal, runningElsewhere, antigravityApp, claudeApp
+}
+
 /// One double-click can reach the row twice (the title cell and the table, or two clicks
-/// on the row button). Codex Desktop needs only the first request for a chat.
+/// on the row button). Only the first request for a chat should open or resume it.
 @MainActor
-private enum CodexOpenThrottle {
+private enum OpenThrottle {
     private static var last: (id: String, at: Date)?
 
     static func allows(_ id: String, now: Date = Date()) -> Bool {
@@ -4697,7 +4763,8 @@ private struct SessionTitleCell: View, Equatable {
     let isExpanded: Bool
     let onToggleExpand: ((String) -> Void)?
     let isSelected: Bool
-    let onOpenInCodex: (() -> Void)?
+    let openAction: RowOpenAction?
+    let onOpen: () -> Void
     @State private var hover: Bool = false
 
     static func == (lhs: SessionTitleCell, rhs: SessionTitleCell) -> Bool {
@@ -4718,7 +4785,7 @@ private struct SessionTitleCell: View, Equatable {
             && lhs.sideChatParentContext == rhs.sideChatParentContext
             && lhs.isExpanded == rhs.isExpanded
             && lhs.isSelected == rhs.isSelected
-            && (lhs.onOpenInCodex == nil) == (rhs.onOpenInCodex == nil)
+            && lhs.openAction == rhs.openAction
     }
 
     var body: some View {
@@ -4845,18 +4912,8 @@ private struct SessionTitleCell: View, Equatable {
             .background(Color.clear)
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if let onOpenInCodex, hover || isSelected {
-                Button(action: onOpenInCodex) {
-                    Label("Open in Codex", systemImage: "arrow.up.forward.app")
-                        .labelStyle(.titleAndIcon)
-                        .font(.system(size: 11, weight: .medium))
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                // The list tints with the selection colour, which hides the label on a selected row.
-                .tint(isSelected ? Color.white : nil)
-                .fixedSize()
-                .help("Open this chat in Codex Desktop (⌘O)")
+            if let openAction, hover || isSelected {
+                openButton(openAction)
             }
 
             if session.source == .antigravity {
@@ -4868,6 +4925,38 @@ private struct SessionTitleCell: View, Equatable {
             }
         }
         .onHover { hover = $0 }
+    }
+
+    @ViewBuilder
+    private func openButton(_ action: RowOpenAction) -> some View {
+        switch action {
+        case .codexDesktop:
+            openButton("Open in Codex", symbol: "arrow.up.forward.app", help: "Open this chat in Codex Desktop (⌘O)")
+        case .resume:
+            openButton("Resume", symbol: "terminal", help: "Resume in \(CodexLaunchMode.selectedResumeTerminalTitle())")
+        case .focusTerminal:
+            openButton("Focus in iTerm2", symbol: "terminal", help: "Focus in iTerm2")
+        case .antigravityApp:
+            openButton("Open Antigravity", symbol: "macwindow", help: "Open Antigravity")
+        case .claudeApp:
+            openButton("Open Claude", symbol: "macwindow", help: "Open Claude")
+        case .runningElsewhere:
+            EmptyView()
+        }
+    }
+
+    private func openButton(_ title: LocalizedStringKey, symbol: String, help: LocalizedStringKey) -> some View {
+        Button(action: onOpen) {
+            Label(title, systemImage: symbol)
+                .labelStyle(.titleAndIcon)
+                .font(.system(size: 11, weight: .medium))
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        // The list tints with the selection colour, which hides the label on a selected row.
+        .tint(isSelected ? Color.white : nil)
+        .fixedSize()
+        .help(help)
     }
 
     private var displayTitle: String {
@@ -5065,6 +5154,465 @@ private struct SearchScopeChip: View {
         .help(Text(help))
         .accessibilityLabel(Text(title))
         .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// Search options: a form for what the search field can say, so a filter such as
+/// "older than 2 months" needs no typed syntax. Search writes the query into the field,
+/// where it can be read, edited and typed again next time.
+private struct SearchOptionsView: View {
+    @State private var form: SearchQueryForm
+    @State private var field: TranscriptField?
+    /// Last active shows the amount, unit and day controls instead of the presets.
+    @State private var customDate: Bool
+    let projects: [String]
+    let apply: (String, TranscriptField?) -> Void
+    let cancel: () -> Void
+
+    init(form: SearchQueryForm, field: TranscriptField?, projects: [String],
+         apply: @escaping (String, TranscriptField?) -> Void, cancel: @escaping () -> Void) {
+        _form = State(initialValue: form)
+        _field = State(initialValue: field)
+        _customDate = State(initialValue: form.when == .between || (form.when != .anyTime && form.datePreset == nil))
+        self.projects = projects
+        self.apply = apply
+        self.cancel = cancel
+    }
+
+    var body: some View {
+        let query = form.query()
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 8) {
+                Image(systemName: "line.3.horizontal.decrease.circle.fill")
+                    .font(.system(size: 18))
+                    .foregroundStyle(Color.accentColor)
+                Text("Search options", comment: "Accessibility label of the button that opens the Search options form, and the form's title.")
+                    .font(.system(size: 15, weight: .semibold))
+                Spacer()
+                Text(verbatim: "⌥⌘O")
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+
+            section(Text("Find", comment: "Search options: heading of the Words and Exact phrase fields.")) {
+                VStack(spacing: 6) {
+                    inputRow(symbol: "text.magnifyingglass", text: $form.words,
+                             label: Text("Words", comment: "Search options: label of the field for words to search for."),
+                             prompt: Text("Any of these words", comment: "Search options: placeholder of the Words field; chats with more of the words rank first."))
+                    inputRow(symbol: "quote.opening", text: $form.phrase,
+                             label: Text("Exact phrase", comment: "Search options: label of the field for words that must appear together in this order."),
+                             prompt: Text("These words in this order", comment: "Search options: placeholder of the Exact phrase field."))
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(alignment: .center) {
+                    sectionTitle(Text("Last active", comment: "Search options: label of the date filter; compares the date the session list shows."))
+                    Spacer()
+                    OptionChip(isOn: customDate, symbol: "slider.horizontal.3") {
+                        Text("Custom…", comment: "Search options date filter: choose your own number of days, weeks, months or years, or two days.")
+                    } action: {
+                        customDate = true
+                        if form.when == .anyTime { form.when = .olderThan }
+                    }
+                }
+                // Recent on one row, older on the next.
+                ChipFlowLayout(spacing: 6) {
+                    OptionChip(isOn: !customDate && form.when == .anyTime) {
+                        Text("Any time", comment: "Search options date filter: no date limit.")
+                    } action: { customDate = false; form.when = .anyTime }
+                    ForEach(SearchQueryForm.datePresets.filter { $0.when == .inLast }) { preset in
+                        presetChip(preset)
+                    }
+                }
+                ChipFlowLayout(spacing: 6) {
+                    ForEach(SearchQueryForm.datePresets.filter { $0.when == .olderThan }) { preset in
+                        presetChip(preset)
+                    }
+                }
+                if customDate { customDateControls }
+            }
+
+            section(Text("Search in", comment: "Title of the menu on the magnifier in the session search field, and its accessibility label.")) {
+                ChipFlowLayout(spacing: 6) {
+                    OptionChip(isOn: field == nil) {
+                        Text("Everything", comment: "Option in the Search in menu: search titles, prompts, replies, tool calls and tool output together.")
+                    } action: { field = nil }
+                    ForEach(SearchPreferences.fields) { option in
+                        OptionChip(isOn: field == option, dot: SessionTitleCell.fieldColor(option)) {
+                            Text(option.label)
+                        } action: { field = option }
+                    }
+                }
+            }
+
+            section(Text("Project and folder", comment: "Search options: heading of the Project and Folder fields and the side chats checkbox.")) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        inputRow(symbol: "square.stack.3d.up", text: $form.project,
+                                 label: Text("Project"),
+                                 prompt: Text("Name contains", comment: "Search options: placeholder of the Project field."))
+                        if !projects.isEmpty {
+                            Menu {
+                                ForEach(projects, id: \.self) { name in
+                                    Button(name) { form.project = name }
+                                }
+                            } label: {
+                                Image(systemName: "chevron.down.circle")
+                            }
+                            .menuStyle(.borderlessButton)
+                            .menuIndicator(.hidden)
+                            .fixedSize()
+                            .help(String(localized: "Recent projects", comment: "Search options: tooltip of the menu that fills the Project field with a recently active project."))
+                        }
+                    }
+                    inputRow(symbol: "folder", text: $form.folder,
+                             label: Text("Folder", comment: "Search options: label of the field matched against the session's working folder."),
+                             prompt: Text("Path contains", comment: "Search options: placeholder of the Folder field, matched against the session's working folder."))
+                    Toggle(isOn: $form.sideChatsOnly) {
+                        Text("Side chats only", comment: "Search options: checkbox that limits the search to side chats.")
+                    }
+                    .toggleStyle(.checkbox)
+                    .padding(.top, 2)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: "keyboard")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    if query.isEmpty {
+                        Text("Choose words or filters above.", comment: "Search options: shown in place of the query preview while the form is empty.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.tertiary)
+                    } else {
+                        Text(verbatim: query)
+                            .font(.system(size: 12, design: .monospaced))
+                            .textSelection(.enabled)
+                            .lineLimit(3)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.08)))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.accentColor.opacity(0.25)))
+                Text("This is what Search puts in the search field. These filters can also be typed there: older:2m, newer:1w, before:2026-10-01, after:2026-10-01, repo:NAME, path:VALUE, #side.",
+                     comment: "Search options: note under the preview of the query. Keep the filter examples as written.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack {
+                Button {
+                    form = SearchQueryForm()
+                    field = nil
+                    customDate = false
+                } label: { Text("Clear") }
+                Spacer()
+                Button(action: cancel) { Text("Cancel") }
+                    .keyboardShortcut(.cancelAction)
+                Button { apply(query, field) } label: { Text("Search") }
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(18)
+        .frame(width: 580)
+    }
+
+    private func sectionTitle(_ title: Text) -> some View {
+        title
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func section<Content: View>(_ title: Text, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            sectionTitle(title)
+            content()
+        }
+    }
+
+    private func presetChip(_ preset: SearchQueryForm.DatePreset) -> some View {
+        OptionChip(isOn: !customDate && form.datePreset == preset) {
+            presetLabel(preset)
+        } action: { customDate = false; form.apply(preset) }
+    }
+
+    private func inputRow(symbol: String, text: Binding<String>, label: Text, prompt: Text) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: symbol)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .frame(width: 16)
+                .accessibilityHidden(true)
+            TextField(text: text, prompt: prompt) { label }
+                .textFieldStyle(.plain)
+                .accessibilityLabel(label)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 7).fill(Color(nsColor: .textBackgroundColor)))
+        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color(nsColor: .separatorColor)))
+    }
+
+    private func presetLabel(_ preset: SearchQueryForm.DatePreset) -> Text {
+        switch preset.id {
+        case "inLast-1d": return Text("Past day", comment: "Search options date preset: last active in the past 24 hours.")
+        case "inLast-1w": return Text("Past week", comment: "Search options date preset: last active in the past 7 days.")
+        case "inLast-1m": return Text("Past month", comment: "Search options date preset: last active in the past month.")
+        case "inLast-3m": return Text("Past 3 months", comment: "Search options date preset: last active in the past 3 months.")
+        case "inLast-1y": return Text("Past year", comment: "Search options date preset: last active in the past year.")
+        case "olderThan-1m": return Text("Older than 1 month", comment: "Search options date preset: last active more than a month ago.")
+        case "olderThan-3m": return Text("Older than 3 months", comment: "Search options date preset: last active more than 3 months ago.")
+        case "olderThan-6m": return Text("Older than 6 months", comment: "Search options date preset: last active more than 6 months ago.")
+        case "olderThan-1y": return Text("Older than 1 year", comment: "Search options date preset: last active more than a year ago.")
+        default: return Text(verbatim: preset.id)
+        }
+    }
+
+    private func unitLabel(_ unit: SearchQuery.DurationUnit) -> Text {
+        let one = form.amount == 1
+        switch unit {
+        case .days: return one ? Text("day", comment: "Search options date unit after the number 1: In the last 1 day.")
+                               : Text("days", comment: "Search options date unit, after a number: In the last 3 days.")
+        case .weeks: return one ? Text("week", comment: "Search options date unit after the number 1: In the last 1 week.")
+                                : Text("weeks", comment: "Search options date unit, after a number: In the last 2 weeks.")
+        case .months: return one ? Text("month", comment: "Search options date unit after the number 1: Older than 1 month.")
+                                 : Text("months", comment: "Search options date unit, after a number: Older than 2 months.")
+        case .years: return one ? Text("year", comment: "Search options date unit after the number 1: Older than 1 year.")
+                                : Text("years", comment: "Search options date unit, after a number: Older than 1 year.")
+        case .hours: return Text(verbatim: unit.rawValue)
+        }
+    }
+
+    private var customDateControls: some View {
+        HStack(spacing: LayoutTokens.xs) {
+            Picker(selection: $form.when) {
+                Text("In the last", comment: "Search options date filter: active within the last N days, weeks, months or years.").tag(SearchQueryForm.When.inLast)
+                Text("Older than", comment: "Search options date filter: last active more than N days, weeks, months or years ago.").tag(SearchQueryForm.When.olderThan)
+                Text("Between", comment: "Search options date filter: last active between two days, both included.").tag(SearchQueryForm.When.between)
+            } label: {
+                Text("Last active", comment: "Search options: label of the date filter; compares the date the session list shows.")
+            }
+            .labelsHidden()
+            .fixedSize()
+
+            switch form.when {
+            case .anyTime:
+                EmptyView()
+            case .inLast, .olderThan:
+                TextField(value: $form.amount, format: .number) {
+                    Text("Amount", comment: "Search options: accessibility label of the number in In the last or Older than.")
+                }
+                .labelsHidden()
+                .multilineTextAlignment(.trailing)
+                .frame(width: 44)
+                Stepper(value: $form.amount, in: 1...999) {
+                    Text("Amount", comment: "Search options: accessibility label of the number in In the last or Older than.")
+                }
+                .labelsHidden()
+                Picker(selection: $form.unit) {
+                    ForEach(SearchQueryForm.units, id: \.self) { unit in
+                        unitLabel(unit).tag(unit)
+                    }
+                } label: {
+                    Text("Unit", comment: "Search options: accessibility label of the days, weeks, months or years menu.")
+                }
+                .labelsHidden()
+                .fixedSize()
+            case .between:
+                DatePicker(selection: $form.from, displayedComponents: .date) {
+                    Text("First day", comment: "Search options: accessibility label of the first day of the Between date filter.")
+                }
+                .labelsHidden()
+                Text("to", comment: "Search options: between two dates, as in 2026-10-01 to 2026-10-31.")
+                DatePicker(selection: $form.to, displayedComponents: .date) {
+                    Text("Last day", comment: "Search options: accessibility label of the last day of the Between date filter.")
+                }
+                .labelsHidden()
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.04)))
+    }
+}
+
+/// A capsule that can be chosen, for the presets and scopes in Search options.
+private struct OptionChip<Label: View>: View {
+    let isOn: Bool
+    var symbol: String? = nil
+    var dot: Color? = nil
+    @ViewBuilder let label: () -> Label
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if let dot {
+                    Circle().fill(dot).frame(width: 7, height: 7)
+                }
+                if let symbol {
+                    Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
+                }
+                label()
+            }
+            .font(.system(size: 12))
+            .foregroundStyle(isOn ? Color.accentColor : Color.primary)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(Capsule().fill(isOn ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.05)))
+            .overlay(Capsule().stroke(isOn ? Color.accentColor.opacity(0.65) : Color.primary.opacity(0.12)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// Lays chips out in rows, wrapping to the next row when one is full.
+private struct ChipFlowLayout: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0, widest: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > maxWidth {
+                y += rowHeight + spacing; x = 0; rowHeight = 0
+            }
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+            widest = max(widest, x - spacing)
+        }
+        return CGSize(width: proposal.width ?? widest, height: y + rowHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, rowHeight: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > bounds.minX, x + size.width > bounds.maxX {
+                y += rowHeight + spacing; x = bounds.minX; rowHeight = 0
+            }
+            subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+    }
+}
+
+/// Under the search field while it holds filters: one chip per filter, each with a button
+/// that removes it. A click on a chip opens Search options.
+private struct SearchFilterChipsBar: View {
+    let tokens: [SearchFilterToken]
+    let remove: (SearchFilterToken) -> Void
+    let edit: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(tokens) { token in chip(token) }
+                }
+                .padding(.vertical, 1)
+            }
+            Button(action: edit) {
+                Label {
+                    Text("Edit filters", comment: "Button at the end of the filter chips under the search field; opens Search options.")
+                } icon: {
+                    Image(systemName: "slider.horizontal.3")
+                }
+                .font(.system(size: 11))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .fixedSize()
+        }
+        .padding(.horizontal, LayoutTokens.sm)
+        .padding(.vertical, LayoutTokens.xs)
+    }
+
+    private func chip(_ token: SearchFilterToken) -> some View {
+        let (symbol, label) = Self.describe(token.value)
+        return HStack(spacing: 5) {
+            Button(action: edit) {
+                HStack(spacing: 4) {
+                    Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
+                    Text(verbatim: label).lineLimit(1)
+                }
+            }
+            .buttonStyle(.plain)
+            .help(String(localized: "Change filters", comment: "Tooltip of a filter chip under the search field; a click opens Search options."))
+            Button { remove(token) } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 7, weight: .bold))
+                    .frame(width: 14, height: 14)
+                    .background(Circle().fill(Color.accentColor.opacity(0.2)))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .help(String(localized: "Remove this filter", comment: "Tooltip of the x on a filter chip under the search field."))
+            .accessibilityLabel(Text("Remove \(label)", comment: "Accessibility label of the x on a filter chip, e.g. Remove Older than 2 months."))
+        }
+        .font(.system(size: 12, weight: .medium))
+        .foregroundStyle(Color.accentColor)
+        .padding(.leading, 9)
+        .padding(.trailing, 4)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(Color.accentColor.opacity(0.12)))
+        .overlay(Capsule().stroke(Color.accentColor.opacity(0.35)))
+    }
+
+    static func describe(_ value: SearchFilterToken.Value) -> (symbol: String, label: String) {
+        switch value {
+        case .olderThan(let amount, let unit):
+            return ("calendar", String(localized: "Older than \(duration(amount, unit))",
+                                       comment: "Filter chip under the search field for older:, e.g. Older than 2 months."))
+        case .inLast(let amount, let unit):
+            return ("calendar", String(localized: "Past \(duration(amount, unit))",
+                                       comment: "Filter chip under the search field for newer:, e.g. Past 2 weeks."))
+        case .before(let day):
+            return ("calendar", String(localized: "Before \(day.formatted(date: .abbreviated, time: .omitted))",
+                                       comment: "Filter chip under the search field for before:, e.g. Before Oct 1, 2026."))
+        case .since(let day):
+            return ("calendar", String(localized: "Since \(day.formatted(date: .abbreviated, time: .omitted))",
+                                       comment: "Filter chip under the search field for after:, which includes that day, e.g. Since Oct 1, 2026."))
+        case .project(let name):
+            return ("square.stack.3d.up", String(localized: "Project: \(name)",
+                                                 comment: "Filter chip under the search field for repo:, e.g. Project: RaiStones."))
+        case .folder(let path):
+            return ("folder", String(localized: "Folder: \(path)",
+                                     comment: "Filter chip under the search field for path:, e.g. Folder: Kode."))
+        case .sideChats:
+            return ("bubble.left.and.bubble.right", String(localized: "Side chats",
+                                                           comment: "Filter chip under the search field for #side."))
+        }
+    }
+
+    /// "2 months", "1 week", in the system language.
+    static func duration(_ amount: Int, _ unit: SearchQuery.DurationUnit) -> String {
+        var components = DateComponents()
+        let allowed: NSCalendar.Unit
+        switch unit {
+        case .hours: components.hour = amount; allowed = .hour
+        case .days: components.day = amount; allowed = .day
+        case .weeks: components.weekOfMonth = amount; allowed = .weekOfMonth
+        case .months: components.month = amount; allowed = .month
+        case .years: components.year = amount; allowed = .year
+        }
+        let formatter = DateComponentsFormatter()
+        formatter.unitsStyle = .full
+        formatter.allowedUnits = allowed
+        return formatter.string(from: components) ?? "\(amount)\(unit.rawValue)"
     }
 }
 
@@ -5295,6 +5843,8 @@ private struct UnifiedSearchFiltersView: View {
     @AppStorage(PreferencesKey.Agents.claudeEnabled) private var claudeAgentEnabled: Bool = true
     @FocusState private var searchFocus: SearchFocusTarget?
     @State private var focusRequestToken: Int = 0
+    /// Bumped when the field's text is replaced from outside it; see ToolbarSearchTextField.
+    @State private var fieldReplaceToken: Int = 0
     /// What the field shows. Letters stay here until typing pauses, so a keystroke redraws
     /// this view only; the list, the transcript and the search see the text when it is handed on.
     @State private var fieldText: String = ""
@@ -5312,6 +5862,8 @@ private struct UnifiedSearchFiltersView: View {
 
     @ViewBuilder
     private var scopeChips: some View {
+        searchOptionsButton
+
         SearchScopeChip(isOn: $unified.showFavoritesOnly,
                         symbol: "star",
                         title: "Saved",
@@ -5322,8 +5874,64 @@ private struct UnifiedSearchFiltersView: View {
                           claudeEnabled: claudeAgentEnabled)
     }
 
+    private var searchOptionsButton: some View {
+        // Filled while the field holds a filter (a date, repo:, path: or #side).
+        let isOn = !SearchFilterToken.all(in: fieldText).isEmpty
+        return Button { searchState.showOptions.toggle() } label: {
+            Image(systemName: isOn ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                .font(.system(size: 12, weight: .semibold))
+                .frame(minWidth: 20, minHeight: 20)
+                .foregroundStyle(isOn ? Color.accentColor : Color.secondary)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(Capsule().fill(isOn ? Color.accentColor.opacity(0.14) : Color.clear))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(String(localized: "Search options: words, dates, project and folder",
+                     comment: "Tooltip for the button in the session search field that opens the Search options form."))
+        .accessibilityLabel(Text("Search options", comment: "Accessibility label of the button that opens the Search options form, and the form's title."))
+        .popover(isPresented: $searchState.showOptions, arrowEdge: .bottom) {
+            SearchOptionsView(form: SearchQueryForm(query: fieldText),
+                              field: search.field,
+                              projects: Self.recentProjects(unified.allSessions),
+                              apply: { query, field in applySearchOptions(query: query, field: field) },
+                              cancel: { searchState.showOptions = false })
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .openSearchOptionsFromMenu)) { _ in
+            searchState.showOptions = true
+        }
+    }
+
+    /// Project names for the Project menu, most recently active first.
+    static func recentProjects(_ sessions: [Session], limit: Int = 12) -> [String] {
+        var latest: [String: (name: String, date: Date)] = [:]
+        for session in sessions {
+            guard let name = session.repoName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { continue }
+            let date = session.endTime ?? session.startTime ?? .distantPast
+            let key = name.lowercased()
+            if date > (latest[key]?.date ?? .distantPast) { latest[key] = (name, date) }
+        }
+        return latest.values.sorted { $0.date > $1.date }.prefix(limit).map(\.name)
+    }
+
+    /// Puts the form's query in the field and searches at once, as Return does.
+    private func applySearchOptions(query: String, field: TranscriptField?) {
+        searchState.showOptions = false
+        fieldText = query
+        fieldReplaceToken &+= 1
+        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            search.field = field
+            clearSearchFromField()
+        } else if search.field != field {
+            search.field = field // Its onChange hands the text on and starts the search.
+        } else {
+            startSearchImmediate()
+        }
+    }
+
     private var searchHelpText: String {
-        String(localized: "Search sessions (⌥⌘F). Type what you remember: any of your words can match, and sessions with more of them, rarer ones or the exact phrase come first. Quotes require a phrase, a trailing * matches the start of a word, and AND, OR and NOT in capitals combine terms. Filters: repo:NAME, path:VALUE, #side. Return also reads the sessions the index has not reached yet. Escape cancels a running search and keeps its results; press Escape again to clear.",
+        String(localized: "Search sessions (⌥⌘F). Type what you remember: any of your words can match, and sessions with more of them, rarer ones or the exact phrase come first. Quotes require a phrase, a trailing * matches the start of a word, and AND, OR and NOT in capitals combine terms. Filters: older:2m, newer:1w, before:2026-10-01, after:2026-10-01, repo:NAME, path:VALUE, #side; the Search options button builds them for you. Return also reads the sessions the index has not reached yet. Escape cancels a running search and keeps its results; press Escape again to clear.",
                comment: "Help for global session search. Describes ranking by any word, the supported query grammar, what Return adds and two-step Escape behavior.")
     }
 
@@ -5347,6 +5955,7 @@ private struct UnifiedSearchFiltersView: View {
                                                                  else if searchFocus == .field { searchFocus = nil }
                                                              }),
                                    focusRequestToken: focusRequestToken,
+                                   replaceToken: fieldReplaceToken,
                                    onCommit: { startSearchImmediate() },
                                    onEscape: { handleEscapeFromSearchField() })
                     .frame(minWidth: 64)
@@ -5422,6 +6031,11 @@ private struct UnifiedSearchFiltersView: View {
                 if unified.queryDraft != newValue {
                     unified.queryDraft = newValue
                 }
+            }
+            .onChange(of: searchState.fieldReplacementToken) { _, _ in
+                // A filter chip changed the query: show it in the field even while editing.
+                fieldText = searchState.fieldReplacement
+                fieldReplaceToken &+= 1
             }
             .onChange(of: focus.activeFocus) { _, newFocus in
                 if newFocus == .sessionSearch {
@@ -5827,6 +6441,9 @@ private struct ToolbarSearchTextField: NSViewRepresentable {
     var placeholder: String
     @Binding var isFirstResponder: Bool
     var focusRequestToken: Int
+    /// Bumped when the text is replaced from outside the field (Search options, a filter chip),
+    /// so the field shows it even while it is being edited.
+    var replaceToken: Int = 0
     var onCommit: () -> Void
     var onEscape: () -> Bool
 
@@ -5834,6 +6451,7 @@ private struct ToolbarSearchTextField: NSViewRepresentable {
         var parent: ToolbarSearchTextField
         var didRequestFocus: Bool = false
         var lastFocusRequestToken: Int = 0
+        var lastReplaceToken: Int = 0
         init(parent: ToolbarSearchTextField) { self.parent = parent }
 
         func controlTextDidChange(_ obj: Notification) {
@@ -5891,7 +6509,19 @@ private struct ToolbarSearchTextField: NSViewRepresentable {
         // erase the characters typed since (the dropped-character bug). Programmatic
         // clears either resign focus (✕ button) or clear the field editor directly
         // (Escape, handled in the coordinator), so they still take effect.
-        if tf.currentEditor() == nil, tf.stringValue != text { tf.stringValue = text }
+        if replaceToken != context.coordinator.lastReplaceToken {
+            // A deliberate replacement, never a lagging keystroke: write it into the
+            // field editor too and put the caret at the end.
+            context.coordinator.lastReplaceToken = replaceToken
+            if let editor = tf.currentEditor() as? NSTextView {
+                if editor.string != text {
+                    editor.string = text
+                    editor.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+                }
+            } else if tf.stringValue != text {
+                tf.stringValue = text
+            }
+        } else if tf.currentEditor() == nil, tf.stringValue != text { tf.stringValue = text }
         if tf.placeholderString != placeholder { tf.placeholderString = placeholder }
         if focusRequestToken != context.coordinator.lastFocusRequestToken {
             context.coordinator.lastFocusRequestToken = focusRequestToken

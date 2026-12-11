@@ -342,15 +342,22 @@ final class SearchCoordinator: ObservableObject, @unchecked Sendable {
                 let metadata: SearchQuery.Metadata
                 do {
                     metadata = try SearchQuery.metadataTokens(SearchQuery.lex(filters.query)).0
+                } catch SearchQuery.Invalid.filter(let message) {
+                    // A date that cannot be read is reported, never searched for as words.
+                    throw SearchQuery.Invalid.filter(message)
                 } catch {
                     // Ranked search takes the words as typed, an open quote included.
                     guard rankedDB != nil else { throw error }
                     let typed = FilterEngine.parseOperators(filters.query)
                     metadata = .init(freeText: typed.freeText, repo: typed.repo, path: typed.path,
-                                     sideChatsOnly: typed.sideChatsOnly)
+                                     sideChatsOnly: typed.sideChatsOnly,
+                                     modifiedAfter: typed.dateFrom, modifiedBefore: typed.dateTo)
                 }
+                var dated = filters
+                dated.dateFrom = [filters.dateFrom, metadata.modifiedAfter].compactMap { $0 }.max()
+                dated.dateTo = [filters.dateTo, metadata.modifiedBefore].compactMap { $0 }.min()
                 let candidates = Self.metadataFilteredCandidates(
-                    Self.candidates(from: all, allowed: allowed, filters: filters), filters: filters,
+                    Self.candidates(from: all, allowed: allowed, filters: filters), filters: dated,
                     effectiveRepo: filters.repoName ?? metadata.repo,
                     effectivePath: filters.pathContains ?? metadata.path,
                     effectiveSideChatsOnly: filters.sideChatsOnly || metadata.sideChatsOnly,

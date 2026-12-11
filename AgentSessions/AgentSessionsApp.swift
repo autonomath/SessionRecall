@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 extension Notification.Name {
     static let claudeArchiveDidChange = Notification.Name("AgentSessionsClaudeArchiveDidChange")
     static let openSessionsSearchFromMenu = Notification.Name("AgentSessionsOpenSessionsSearchFromMenu")
+    static let openSearchOptionsFromMenu = Notification.Name("AgentSessionsOpenSearchOptionsFromMenu")
     static let openTranscriptFindFromMenu = Notification.Name("AgentSessionsOpenTranscriptFindFromMenu")
     static let showOnboardingFromMenu = Notification.Name("AgentSessionsShowOnboardingFromMenu")
     static let showPowerTipsFromMenu = Notification.Name("AgentSessionsShowPowerTipsFromMenu")
@@ -425,6 +426,13 @@ struct AgentSessionsApp: App {
                 }
                 .keyboardShortcut("f", modifiers: [.command, .option])
 
+                Button {
+                    NotificationCenter.default.post(name: .openSearchOptionsFromMenu, object: nil)
+                } label: {
+                    Text("Search Options…", comment: "Search menu command: open the Search options form (words, dates, project, folder) under the session search field.")
+                }
+                .keyboardShortcut("o", modifiers: [.command, .option])
+
                 Button("Find in Transcript…") {
                     NotificationCenter.default.post(name: .openTranscriptFindFromMenu, object: nil)
                 }
@@ -432,12 +440,14 @@ struct AgentSessionsApp: App {
                 .disabled(!showTranscriptWindow)
             }
             CommandMenu("Session") {
+                // Opens the chat where it lives: Codex Desktop, its running terminal, a resumed
+                // terminal, or the agent's app. Same as double-clicking the row.
+                Button("Open") { sessionWindowCommands?.open?() }
+                    .disabled(sessionWindowCommands?.availability.open != true)
+                    .keyboardShortcut("o", modifiers: .command)
                 Button("Resume") { sessionWindowCommands?.resume?() }
                     .keyboardShortcut("r", modifiers: [.command, .control])
                     .disabled(sessionWindowCommands?.availability.resume != true)
-                Button("Continue in Codex Desktop") { sessionWindowCommands?.openInCodexDesktop?() }
-                    .disabled(sessionWindowCommands?.availability.openInCodexDesktop != true)
-                    .keyboardShortcut("o", modifiers: .command)
                 Button("Copy Resume Command") { sessionWindowCommands?.copyResumeCommand?() }
                     .disabled(sessionWindowCommands?.availability.copyResumeCommand != true)
             }
@@ -515,7 +525,7 @@ final class SessionWindowCommands: ObservableObject {
     struct Availability: Equatable {
         var resume = false
         var copyResumeCommand = false
-        var openInCodexDesktop = false
+        var open = false
         var setFolding = false
     }
 
@@ -523,7 +533,7 @@ final class SessionWindowCommands: ObservableObject {
     @Published private(set) var availability = Availability()
     private(set) var resume: (() -> Void)?
     private(set) var copyResumeCommand: (() -> Void)?
-    private(set) var openInCodexDesktop: (() -> Void)?
+    private(set) var open: (() -> Void)?
     private(set) var setFolding: ((SessionGroupFolding) -> Void)?
 
     init(archiveIndexer: UnifiedSessionIndexer) {
@@ -533,11 +543,11 @@ final class SessionWindowCommands: ObservableObject {
     func update(_ availability: Availability,
                 resume: (() -> Void)?,
                 copyResumeCommand: (() -> Void)?,
-                openInCodexDesktop: (() -> Void)?,
+                open: (() -> Void)?,
                 setFolding: ((SessionGroupFolding) -> Void)?) {
         self.resume = resume
         self.copyResumeCommand = copyResumeCommand
-        self.openInCodexDesktop = openInCodexDesktop
+        self.open = open
         self.setFolding = setFolding
         if self.availability != availability {
             self.availability = availability
@@ -545,7 +555,7 @@ final class SessionWindowCommands: ObservableObject {
     }
 
     func clear() {
-        update(Availability(), resume: nil, copyResumeCommand: nil, openInCodexDesktop: nil, setFolding: nil)
+        update(Availability(), resume: nil, copyResumeCommand: nil, open: nil, setFolding: nil)
     }
 }
 

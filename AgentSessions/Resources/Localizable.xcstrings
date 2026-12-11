@@ -22733,23 +22733,6 @@
         }
       }
     },
-    "Search sessions (⌥⌘F). Type what you remember: any of your words can match, and sessions with more of them, rarer ones or the exact phrase come first. Quotes require a phrase, a trailing * matches the start of a word, and AND, OR and NOT in capitals combine terms. Filters: repo:NAME, path:VALUE, #side. Return also reads the sessions the index has not reached yet. Escape cancels a running search and keeps its results; press Escape again to clear.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Search sessions (⌥⌘F). Type what you remember: any of your words can match, and sessions with more of them, rarer ones or the exact phrase come first. Quotes require a phrase, a trailing * matches the start of a word, and AND, OR and NOT in capitals combine terms. Filters: repo:NAME, path:VALUE, #side. Return also reads the sessions the index has not reached yet. Escape cancels a running search and keeps its results; press Escape again to clear."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "搜索会话（⌥⌘F）。输入你记得的内容：任意一个词都可以匹配，包含更多词、更少见的词或完整短语的会话排在前面。引号表示必须匹配该短语，末尾的 * 匹配词的开头，大写的 AND、OR 和 NOT 用于组合词项。筛选器：repo:NAME、path:VALUE、#side。按 Return 还会读取索引尚未覆盖的会话。搜索正在运行时按 Escape 会取消并保留结果；再次按 Escape 清除。"
-          }
-        }
-      },
-      "comment": "Help for global search. Keep AND, OR, NOT, repo:, path:, #side and * literal; explain ranking by any word, what Return adds and two-step Escape behavior."
-    },
     "Search coverage": {
       "localizations": {
         "en": {
@@ -31453,6 +31436,1009 @@
           "stringUnit": {
             "state": "translated",
             "value": "全部内容"
+          }
+        }
+      }
+    },
+    "Open": {
+      "comment": "Session menu command (Command-O): go back to the selected chat by opening it in its app, bringing its running terminal forward, or resuming it.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开"
+          }
+        }
+      }
+    },
+    "Open Claude": {
+      "comment": "Button on a Claude Desktop row in the session list; brings the Claude app forward.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Claude"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 Claude"
+          }
+        }
+      }
+    },
+    "Claude Desktop is not installed.": {
+      "comment": "Alert when a Claude Desktop chat is opened but the app is missing.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Desktop is not installed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未安装 Claude Desktop。"
+          }
+        }
+      }
+    },
+    "Could not open Claude Desktop.": {
+      "comment": "Alert when macOS fails to open the Claude Desktop app.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not open Claude Desktop."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法打开 Claude Desktop。"
+          }
+        }
+      }
+    },
+    "Search sessions (⌥⌘F). Type what you remember: any of your words can match, and sessions with more of them, rarer ones or the exact phrase come first. Quotes require a phrase, a trailing * matches the start of a word, and AND, OR and NOT in capitals combine terms. Filters: older:2m, newer:1w, before:2026-10-01, after:2026-10-01, repo:NAME, path:VALUE, #side; the Search options button builds them for you. Return also reads the sessions the index has not reached yet. Escape cancels a running search and keeps its results; press Escape again to clear.": {
+      "comment": "Help for global search. Keep AND, OR, NOT, older:, newer:, before:, after:, repo:, path:, #side, the example values and * literal; explain ranking by any word, the Search options button, what Return adds and two-step Escape behavior.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search sessions (⌥⌘F). Type what you remember: any of your words can match, and sessions with more of them, rarer ones or the exact phrase come first. Quotes require a phrase, a trailing * matches the start of a word, and AND, OR and NOT in capitals combine terms. Filters: older:2m, newer:1w, before:2026-10-01, after:2026-10-01, repo:NAME, path:VALUE, #side; the Search options button builds them for you. Return also reads the sessions the index has not reached yet. Escape cancels a running search and keeps its results; press Escape again to clear."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索会话（⌥⌘F）。输入你记得的内容：任意一个词都可以匹配，包含更多词、更少见的词或完整短语的会话排在前面。引号表示必须匹配该短语，末尾的 * 匹配词的开头，大写的 AND、OR 和 NOT 用于组合词项。筛选器：older:2m、newer:1w、before:2026-10-01、after:2026-10-01、repo:NAME、path:VALUE、#side；“搜索选项”按钮可以替你生成它们。按 Return 还会读取索引尚未覆盖的会话。搜索正在运行时按 Escape 会取消并保留结果；再次按 Escape 清除。"
+          }
+        }
+      }
+    },
+    "Search options: words, dates, project and folder": {
+      "comment": "Tooltip for the button in the session search field that opens the Search options form.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search options: words, dates, project and folder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索选项：词语、日期、项目和文件夹"
+          }
+        }
+      }
+    },
+    "Search options": {
+      "comment": "Accessibility label of the button that opens the Search options form, and the form's title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search options"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索选项"
+          }
+        }
+      }
+    },
+    "Any of these words": {
+      "comment": "Search options: placeholder of the Words field; chats with more of the words rank first.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Any of these words"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其中任意词语"
+          }
+        }
+      }
+    },
+    "Words": {
+      "comment": "Search options: label of the field for words to search for.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Words"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "词语"
+          }
+        }
+      }
+    },
+    "Exact phrase": {
+      "comment": "Search options: label of the field for words that must appear together in this order.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exact phrase"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完整短语"
+          }
+        }
+      }
+    },
+    "Last active": {
+      "comment": "Search options: label of the date filter; compares the date the session list shows.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last active"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最后活动"
+          }
+        }
+      }
+    },
+    "Name contains": {
+      "comment": "Search options: placeholder of the Project field.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name contains"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名称包含"
+          }
+        }
+      }
+    },
+    "Path contains": {
+      "comment": "Search options: placeholder of the Folder field, matched against the session's working folder.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Path contains"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "路径包含"
+          }
+        }
+      }
+    },
+    "Folder": {
+      "comment": "Search options: label of the field matched against the session's working folder.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件夹"
+          }
+        }
+      }
+    },
+    "Side chats only": {
+      "comment": "Search options: checkbox that limits the search to side chats.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Side chats only"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅支线对话"
+          }
+        }
+      }
+    },
+    "This is what Search puts in the search field. These filters can also be typed there: older:2m, newer:1w, before:2026-10-01, after:2026-10-01, repo:NAME, path:VALUE, #side.": {
+      "comment": "Search options: note under the preview of the query. Keep the filter examples (older:2m, newer:1w, before:, after:, repo:NAME, path:VALUE, #side) as written.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is what Search puts in the search field. These filters can also be typed there: older:2m, newer:1w, before:2026-10-01, after:2026-10-01, repo:NAME, path:VALUE, #side."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是“搜索”会填入搜索框的内容。这些筛选器也可以直接在搜索框中输入：older:2m、newer:1w、before:2026-10-01、after:2026-10-01、repo:NAME、path:VALUE、#side。"
+          }
+        }
+      }
+    },
+    "Any time": {
+      "comment": "Search options date filter: no date limit.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Any time"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任何时间"
+          }
+        }
+      }
+    },
+    "In the last": {
+      "comment": "Search options date filter: active within the last N days, weeks, months or years.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the last"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近"
+          }
+        }
+      }
+    },
+    "Older than": {
+      "comment": "Search options date filter: last active more than N days, weeks, months or years ago.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Older than"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "早于"
+          }
+        }
+      }
+    },
+    "Between": {
+      "comment": "Search options date filter: last active between two days, both included.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Between"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "介于"
+          }
+        }
+      }
+    },
+    "Amount": {
+      "comment": "Search options: accessibility label of the number in In the last or Older than.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amount"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数量"
+          }
+        }
+      }
+    },
+    "days": {
+      "comment": "Search options date unit, after a number: In the last 3 days.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "days"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "天"
+          }
+        }
+      }
+    },
+    "weeks": {
+      "comment": "Search options date unit, after a number: In the last 2 weeks.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "weeks"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "周"
+          }
+        }
+      }
+    },
+    "months": {
+      "comment": "Search options date unit, after a number: Older than 2 months.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "months"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "个月"
+          }
+        }
+      }
+    },
+    "years": {
+      "comment": "Search options date unit, after a number: Older than 1 year.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "years"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "年"
+          }
+        }
+      }
+    },
+    "Unit": {
+      "comment": "Search options: accessibility label of the days, weeks, months or years menu.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单位"
+          }
+        }
+      }
+    },
+    "First day": {
+      "comment": "Search options: accessibility label of the first day of the Between date filter.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First day"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始日期"
+          }
+        }
+      }
+    },
+    "Last day": {
+      "comment": "Search options: accessibility label of the last day of the Between date filter.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last day"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结束日期"
+          }
+        }
+      }
+    },
+    "to": {
+      "comment": "Search options: between two dates, as in 2026-10-01 to 2026-10-31.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "to"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "至"
+          }
+        }
+      }
+    },
+    "Before %@": {
+      "comment": "Filter chip under the search field for before:, e.g. Before Oct 1, 2026.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 之前"
+          }
+        }
+      }
+    },
+    "Change filters": {
+      "comment": "Tooltip of a filter chip under the search field; a click opens Search options.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change filters"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更改筛选条件"
+          }
+        }
+      }
+    },
+    "Choose words or filters above.": {
+      "comment": "Search options: shown in place of the query preview while the form is empty.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose words or filters above."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在上方选择词语或筛选条件。"
+          }
+        }
+      }
+    },
+    "Custom…": {
+      "comment": "Search options date filter: choose your own number of days, weeks, months or years, or two days.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定义…"
+          }
+        }
+      }
+    },
+    "Edit filters": {
+      "comment": "Button at the end of the filter chips under the search field; opens Search options.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit filters"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑筛选条件"
+          }
+        }
+      }
+    },
+    "Folder: %@": {
+      "comment": "Filter chip under the search field for path:, e.g. Folder: Kode.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件夹：%@"
+          }
+        }
+      }
+    },
+    "Older than %@": {
+      "comment": "Filter chip under the search field for older:, e.g. Older than 2 months.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Older than %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@以前"
+          }
+        }
+      }
+    },
+    "Older than 1 month": {
+      "comment": "Search options date preset: last active more than a month ago.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Older than 1 month"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 个月以前"
+          }
+        }
+      }
+    },
+    "Older than 1 year": {
+      "comment": "Search options date preset: last active more than a year ago.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Older than 1 year"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 年以前"
+          }
+        }
+      }
+    },
+    "Older than 3 months": {
+      "comment": "Search options date preset: last active more than 3 months ago.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Older than 3 months"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 个月以前"
+          }
+        }
+      }
+    },
+    "Older than 6 months": {
+      "comment": "Search options date preset: last active more than 6 months ago.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Older than 6 months"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6 个月以前"
+          }
+        }
+      }
+    },
+    "Past %@": {
+      "comment": "Filter chip under the search field for newer:, e.g. Past 2 weeks.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Past %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近 %@"
+          }
+        }
+      }
+    },
+    "Past 3 months": {
+      "comment": "Search options date preset: last active in the past 3 months.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Past 3 months"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近 3 个月"
+          }
+        }
+      }
+    },
+    "Past day": {
+      "comment": "Search options date preset: last active in the past 24 hours.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Past day"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近一天"
+          }
+        }
+      }
+    },
+    "Past month": {
+      "comment": "Search options date preset: last active in the past month.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Past month"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近一个月"
+          }
+        }
+      }
+    },
+    "Past week": {
+      "comment": "Search options date preset: last active in the past 7 days.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Past week"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近一周"
+          }
+        }
+      }
+    },
+    "Past year": {
+      "comment": "Search options date preset: last active in the past year.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Past year"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近一年"
+          }
+        }
+      }
+    },
+    "Project and folder": {
+      "comment": "Search options: heading of the Project and Folder fields and the side chats checkbox.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project and folder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目和文件夹"
+          }
+        }
+      }
+    },
+    "Project: %@": {
+      "comment": "Filter chip under the search field for repo:, e.g. Project: RaiStones.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目：%@"
+          }
+        }
+      }
+    },
+    "Recent projects": {
+      "comment": "Search options: tooltip of the menu that fills the Project field with a recently active project.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent projects"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近的项目"
+          }
+        }
+      }
+    },
+    "Remove %@": {
+      "comment": "Accessibility label of the x on a filter chip, e.g. Remove Older than 2 months.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除 %@"
+          }
+        }
+      }
+    },
+    "Remove this filter": {
+      "comment": "Tooltip of the x on a filter chip under the search field.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove this filter"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除此筛选条件"
+          }
+        }
+      }
+    },
+    "Search Options…": {
+      "comment": "Search menu command: open the Search options form (words, dates, project, folder) under the session search field.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search Options…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索选项…"
+          }
+        }
+      }
+    },
+    "Side chats": {
+      "comment": "Filter chip under the search field for #side.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Side chats"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支线对话"
+          }
+        }
+      }
+    },
+    "Since %@": {
+      "comment": "Filter chip under the search field for after:, which includes that day, e.g. Since Oct 1, 2026.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Since %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自 %@ 起"
+          }
+        }
+      }
+    },
+    "These words in this order": {
+      "comment": "Search options: placeholder of the Exact phrase field.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These words in this order"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按此顺序排列的这些词"
+          }
+        }
+      }
+    },
+    "day": {
+      "comment": "Search options date unit after the number 1: In the last 1 day.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "day"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "天"
+          }
+        }
+      }
+    },
+    "month": {
+      "comment": "Search options date unit after the number 1: Older than 1 month.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "month"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "个月"
+          }
+        }
+      }
+    },
+    "week": {
+      "comment": "Search options date unit after the number 1: In the last 1 week.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "week"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "周"
+          }
+        }
+      }
+    },
+    "year": {
+      "comment": "Search options date unit after the number 1: Older than 1 year.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "year"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "年"
           }
         }
       }

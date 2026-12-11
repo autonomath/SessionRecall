@@ -111,3 +111,129 @@ final class SearchQueryTests: XCTestCase {
         XCTAssertNil(query.ftsCandidate)
     }
 }
+
+
+extension SearchQueryTests {
+    private var toronto: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Toronto")!
+        return calendar
+    }
+    private func day(_ year: Int, _ month: Int, _ day: Int, hour: Int = 0) -> Date {
+        toronto.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
+    }
+
+    func testDateFiltersCountBackFromNowAndLeaveTheWords() throws {
+        let now = day(2026, 12, 10, hour: 15)
+        func parse(_ query: String) throws -> SearchQuery.Metadata {
+            try SearchQuery.metadataTokens(SearchQuery.lex(query), now: now, calendar: toronto).0
+        }
+        let older = try parse("invoice older:2m")
+        XCTAssertEqual(older.freeText, "invoice")
+        XCTAssertEqual(older.modifiedBefore, day(2026, 10, 10, hour: 15))
+        XCTAssertNil(older.modifiedAfter)
+
+        XCTAssertEqual(try parse("newer_than:3d").modifiedAfter, day(2026, 12, 7, hour: 15))
+        XCTAssertEqual(try parse("newer:2weeks").modifiedAfter, day(2026, 11, 26, hour: 15))
+        XCTAssertEqual(try parse("older:1y").modifiedBefore, day(2025, 12, 10, hour: 15))
+
+        // Bounds of the same kind keep the narrower one; before: and after: take whole days.
+        let range = try parse("after:2026-10-01 after:2026/9/1 before:2026-11-01 older:1w")
+        XCTAssertEqual(range.modifiedAfter, day(2026, 10, 1))
+        XCTAssertEqual(range.modifiedBefore, day(2026, 11, 1))
+
+        // In quotes it is words to search for.
+        let quoted = try parse("\"older:2m\"")
+        XCTAssertNil(quoted.modifiedBefore)
+        XCTAssertEqual(quoted.freeText, "\"older:2m\"")
+
+        for bad in ["older:2", "older:m", "older: 2m", "newer:2x", "before:2026-02-31", "after:yesterday", "before:"] {
+            XCTAssertThrowsError(try parse(bad), bad) { error in
+                guard case SearchQuery.Invalid.filter = error else { return XCTFail("\(bad): \(error)") }
+            }
+        }
+    }
+
+    func testListFilterUsesTheDateTheListShows() {
+        let now = Date()
+        func session(_ id: String, daysAgo: Int?) -> Session {
+            let date = daysAgo.map { now.addingTimeInterval(-Double($0) * 86_400) }
+            return Session(id: id, source: .claude, startTime: date, endTime: date, model: nil, filePath: "/tmp/\(id).jsonl",
+                           eventCount: 1, events: [], cwd: nil, repoName: nil, lightweightTitle: "Fixture")
+        }
+        let all = [session("old", daysAgo: 90), session("recent", daysAgo: 3), session("undated", daysAgo: nil)]
+        XCTAssertEqual(FilterEngine.filterSessions(all, filters: Filters(query: "older:2m")).map(\.id), ["old", "undated"])
+        XCTAssertEqual(FilterEngine.filterSessions(all, filters: Filters(query: "newer:1w")).map(\.id), ["recent", "undated"])
+        XCTAssertEqual(FilterEngine.parseOperators("network older:2m").freeText, "network")
+    }
+
+    func testSearchOptionsFormWritesTheQueryAndReadsItBack() {
+        let now = day(2026, 12, 10, hour: 15)
+        var form = SearchQueryForm(now: now, calendar: toronto)
+        XCTAssertEqual(form.query(calendar: toronto), "")
+        form.words = "stripe invoice"
+        form.phrase = "payment link"
+        form.when = .olderThan
+        form.amount = 2
+        form.unit = .months
+        form.project = "Yap ADMIN"
+        form.folder = "Kode"
+        form.sideChatsOnly = true
+        let query = form.query(calendar: toronto)
+        XCTAssertEqual(query, "stripe invoice \"payment link\" repo:\"Yap ADMIN\" path:Kode #side older:2m")
+        XCTAssertEqual(SearchQueryForm(query: query, now: now, calendar: toronto), form)
+
+        // Between includes both days.
+        var between = SearchQueryForm(now: now, calendar: toronto)
+        between.when = .between
+        between.from = day(2026, 10, 1)
+        between.to = day(2026, 10, 31)
+        XCTAssertEqual(between.query(calendar: toronto), "after:2026-10-01 before:2026-11-01")
+        let readBack = SearchQueryForm(query: "after:2026-10-01 before:2026-11-01", now: now, calendar: toronto)
+        XCTAssertEqual(readBack.when, .between)
+        XCTAssertEqual(readBack.from, day(2026, 10, 1))
+        XCTAssertEqual(readBack.to, day(2026, 10, 31))
+
+        // What the form has no field for stays in Words as typed, so Search keeps its meaning.
+        let typed = SearchQueryForm(query: "alpha OR beta before:2026-10-01 older:1w newer:3h", now: now, calendar: toronto)
+        XCTAssertEqual(typed.when, .olderThan)
+        XCTAssertEqual(typed.unit, .weeks)
+        XCTAssertEqual(typed.words, "alpha OR beta newer:3h before:2026-10-01")
+    }
+}
+
+
+
+extension SearchQueryTests {
+    func testFilterChipsReadEachFilterAndRemoveOnlyThatOne() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Toronto")!
+        let query = "stripe repo: \"Yap ADMIN\" older:2m \"older:3m\" after:2026-10-01 #side path:Kode older:2x"
+        let tokens = SearchFilterToken.all(in: query, calendar: calendar)
+        XCTAssertEqual(tokens.map(\.value), [
+            .project("Yap ADMIN"), .olderThan(2, .months),
+            .since(calendar.date(from: DateComponents(year: 2026, month: 10, day: 1))!),
+            .sideChats, .folder("Kode"),
+        ])
+        XCTAssertEqual(SearchFilterToken.removing(tokens[0], from: query, calendar: calendar),
+                       "stripe older:2m \"older:3m\" after:2026-10-01 #side path:Kode older:2x")
+        XCTAssertEqual(SearchFilterToken.removing(tokens[1], from: query, calendar: calendar),
+                       "stripe repo: \"Yap ADMIN\" \"older:3m\" after:2026-10-01 #side path:Kode older:2x")
+        // A chip from another query changes nothing.
+        XCTAssertEqual(SearchFilterToken.removing(tokens[1], from: "stripe", calendar: calendar), "stripe")
+        XCTAssertTrue(SearchFilterToken.all(in: "network \"open quote").isEmpty)
+    }
+
+    func testDatePresetsMatchTheFormAndWriteTheirFilter() {
+        var form = SearchQueryForm()
+        XCTAssertNil(form.datePreset)
+        let preset = SearchQueryForm.datePresets.first { $0.when == .olderThan && $0.amount == 6 }!
+        form.apply(preset)
+        XCTAssertEqual(form.datePreset, preset)
+        XCTAssertEqual(form.query(), "older:6m")
+        form.amount = 5
+        XCTAssertNil(form.datePreset)
+        XCTAssertEqual(SearchQueryForm(query: "newer:1w").datePreset?.id, "inLast-1w")
+    }
+}
+

@@ -91,7 +91,14 @@ struct SearchQuery: Sendable, Equatable {
     enum Truth: Sendable { case yes, no, unknown }
     enum Invalid: Error, LocalizedError, Equatable {
         case message(String)
-        var errorDescription: String? { if case .message(let message) = self { return message }; return nil }
+        /// A filter value that cannot be read, such as older:2x. Reported even where
+        /// ranked search would otherwise take the words as typed.
+        case filter(String)
+        var errorDescription: String? {
+            switch self {
+            case .message(let message), .filter(let message): return message
+            }
+        }
     }
     struct Lexeme: Equatable {
         let raw: String
@@ -103,6 +110,10 @@ struct SearchQuery: Sendable, Equatable {
         let repo: String?
         let path: String?
         let sideChatsOnly: Bool
+        /// Last activity on or after this date (newer:, after:).
+        var modifiedAfter: Date? = nil
+        /// Last activity before this date (older:, before:).
+        var modifiedBefore: Date? = nil
     }
     let atoms: [Atom]
     let predicate: Predicate?
@@ -111,6 +122,8 @@ struct SearchQuery: Sendable, Equatable {
         let repo: String?
         let path: String?
         let sideChatsOnly: Bool
+        var modifiedAfter: Date? = nil
+        var modifiedBefore: Date? = nil
     }
     let freeText: String
 
@@ -135,13 +148,83 @@ struct SearchQuery: Sendable, Equatable {
         return tokens
     }
 
-    static func metadataTokens(_ tokens: [Lexeme]) throws -> (Metadata, [Lexeme]) {
+    /// Date filters, compared with the date the session list shows (last activity).
+    /// older: and newer: count back from now: 3d, 2w, 2m (months), 1y, also 12h.
+    /// before: and after: take a day such as 2026-10-01; after: includes that day.
+    static let dateFilterKeys = ["older_than:", "newer_than:", "older:", "newer:", "before:", "after:"]
+
+    static func dateFilterKey(_ lowercasedValue: String) -> String? {
+        dateFilterKeys.first { lowercasedValue.hasPrefix($0) }
+    }
+
+    enum DurationUnit: String, CaseIterable, Sendable {
+        case hours = "h", days = "d", weeks = "w", months = "m", years = "y"
+        var component: Calendar.Component {
+            switch self {
+            case .hours: return .hour
+            case .days: return .day
+            case .weeks: return .weekOfYear
+            case .months: return .month
+            case .years: return .year
+            }
+        }
+    }
+
+    /// "2m" or "2months" as an amount and unit; m is months, as in Gmail.
+    static func duration(_ text: String) -> (amount: Int, unit: DurationUnit)? {
+        let lower = text.lowercased()
+        let digits = lower.prefix { $0.isASCII && $0.isNumber }
+        guard !digits.isEmpty, digits.count <= 5, let amount = Int(digits), amount > 0 else { return nil }
+        let names: [String: DurationUnit] = [
+            "h": .hours, "hr": .hours, "hrs": .hours, "hour": .hours, "hours": .hours,
+            "d": .days, "day": .days, "days": .days,
+            "w": .weeks, "wk": .weeks, "wks": .weeks, "week": .weeks, "weeks": .weeks,
+            "m": .months, "mo": .months, "mos": .months, "month": .months, "months": .months,
+            "y": .years, "yr": .years, "yrs": .years, "year": .years, "years": .years,
+        ]
+        guard let unit = names[String(lower.dropFirst(digits.count))] else { return nil }
+        return (amount, unit)
+    }
+
+    /// "2026-10-01" or "2026/10/1" as the start of that day.
+    static func day(_ text: String, calendar: Calendar) -> Date? {
+        let parts = text.split(whereSeparator: { $0 == "-" || $0 == "/" }).map(String.init)
+        guard parts.count == 3, parts[0].count == 4,
+              parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isNumber } }),
+              let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]),
+              let date = calendar.date(from: DateComponents(year: year, month: month, day: day)) else { return nil }
+        // Reject dates the calendar rolls over, such as 2026-02-31.
+        let back = calendar.dateComponents([.year, .month, .day], from: date)
+        guard back.year == year, back.month == month, back.day == day else { return nil }
+        return calendar.startOfDay(for: date)
+    }
+
+    static func metadataTokens(_ tokens: [Lexeme], now: Date = Date(), calendar: Calendar = .current) throws -> (Metadata, [Lexeme]) {
         var repo: String?, path: String?, side = false, content: [Lexeme] = []
+        var after: Date?, before: Date?
         var i = 0
         while i < tokens.count {
             let token = tokens[i]; i += 1
             let lower = token.value.lowercased()
             if !token.quoted, lower == "#side" { side = true; continue }
+            if !token.quoted, let key = dateFilterKey(lower) {
+                let value = String(token.value.dropFirst(key.count))
+                let name = key.replacingOccurrences(of: "_than", with: "")
+                switch name {
+                case "older:", "newer:":
+                    guard let (amount, unit) = duration(value),
+                          let date = calendar.date(byAdding: unit.component, value: -amount, to: now) else {
+                        throw Invalid.filter("\(name) takes an amount and a unit with no space, such as \(name)2m (h, d, w, m for months, y).")
+                    }
+                    if name == "older:" { before = min(before ?? date, date) } else { after = max(after ?? date, date) }
+                default:
+                    guard let date = day(value, calendar: calendar) else {
+                        throw Invalid.filter("\(name) takes a date with no space, such as \(name)2026-10-01.")
+                    }
+                    if name == "before:" { before = min(before ?? date, date) } else { after = max(after ?? date, date) }
+                }
+                continue
+            }
             if !token.quoted, lower.hasPrefix("repo:") || lower.hasPrefix("path:") {
                 var value = String(token.value.dropFirst(5))
                 if value.isEmpty, token.raw.contains("\"\"") { throw Invalid.message("Add a nonempty metadata value.") }
@@ -152,12 +235,14 @@ struct SearchQuery: Sendable, Equatable {
                 if lower.hasPrefix("repo:") { repo = value } else { path = value }
             } else { content.append(token) }
         }
-        return (.init(freeText: content.map(\.raw).joined(separator: " "), repo: repo, path: path, sideChatsOnly: side), content)
+        return (.init(freeText: content.map(\.raw).joined(separator: " "), repo: repo, path: path, sideChatsOnly: side,
+                      modifiedAfter: after, modifiedBefore: before), content)
     }
 
     init(_ input: String, tokenizer: SearchTokenizer) throws {
         let (meta, lexemes) = try Self.metadataTokens(Self.lex(input))
-        metadata = .init(repo: meta.repo, path: meta.path, sideChatsOnly: meta.sideChatsOnly)
+        metadata = .init(repo: meta.repo, path: meta.path, sideChatsOnly: meta.sideChatsOnly,
+                         modifiedAfter: meta.modifiedAfter, modifiedBefore: meta.modifiedBefore)
         freeText = meta.freeText
         let hasBoolean = lexemes.contains { !$0.quoted && ["AND", "OR", "NOT"].contains($0.value.uppercased()) }
         var atoms: [Atom] = []
@@ -260,3 +345,198 @@ final class SearchPredicateAccumulator {
     }
     func truth(complete: Bool) -> SearchQuery.Truth { query.truth(witnesses: witnesses, complete: complete) }
 }
+
+
+/// The Search options form. Its fields write the same query a person could type in the search
+/// field, and a typed query is read back so the form opens showing what the field says.
+/// Anything the form has no field for stays in Words as typed.
+struct SearchQueryForm: Equatable {
+    enum When: String, CaseIterable, Identifiable, Sendable {
+        case anyTime, inLast, olderThan, between
+        var id: String { rawValue }
+    }
+    static let units: [SearchQuery.DurationUnit] = [.days, .weeks, .months, .years]
+
+    var words = ""
+    var phrase = ""
+    var when: When = .anyTime
+    var amount = 2
+    var unit: SearchQuery.DurationUnit = .months
+    /// First and last day of Between, both included.
+    var from: Date
+    var to: Date
+    var project = ""
+    var folder = ""
+    var sideChatsOnly = false
+
+    init(query: String = "", now: Date = Date(), calendar: Calendar = .current) {
+        let today = calendar.startOfDay(for: now)
+        to = today
+        from = calendar.date(byAdding: .month, value: -1, to: today) ?? today
+        guard let lexemes = try? SearchQuery.lex(query) else { words = query; return }
+        var rest: [String] = []
+        var after: (raw: String, day: Date)?, before: (raw: String, day: Date)?
+        var i = 0
+        while i < lexemes.count {
+            let token = lexemes[i]; i += 1
+            let lower = token.value.lowercased()
+            if !token.quoted, lower == "#side" { sideChatsOnly = true; continue }
+            if !token.quoted, lower.hasPrefix("repo:") || lower.hasPrefix("path:") {
+                var value = String(token.value.dropFirst(5)), raw = token.raw
+                if value.isEmpty, i < lexemes.count, !lexemes[i].value.contains(":") {
+                    value = lexemes[i].value; raw += " " + lexemes[i].raw; i += 1
+                }
+                let isRepo = lower.hasPrefix("repo:")
+                if value.isEmpty || !(isRepo ? project : folder).isEmpty { rest.append(raw); continue }
+                if isRepo { project = value } else { folder = value }
+                continue
+            }
+            if !token.quoted, let key = SearchQuery.dateFilterKey(lower) {
+                let value = String(token.value.dropFirst(key.count))
+                let name = key.replacingOccurrences(of: "_than", with: "")
+                if name == "older:" || name == "newer:" {
+                    if when == .anyTime, let (amount, unit) = SearchQuery.duration(value), Self.units.contains(unit) {
+                        when = name == "older:" ? .olderThan : .inLast
+                        self.amount = amount; self.unit = unit
+                        continue
+                    }
+                } else if let day = SearchQuery.day(value, calendar: calendar) {
+                    if name == "after:", after == nil { after = (token.raw, day); continue }
+                    if name == "before:", before == nil { before = (token.raw, day); continue }
+                }
+                rest.append(token.raw); continue
+            }
+            if token.quoted, token.raw.hasSuffix("\""), phrase.isEmpty, !token.value.isEmpty {
+                phrase = token.value; continue
+            }
+            rest.append(token.raw)
+        }
+        if when == .anyTime, let after, let before, before.day > after.day {
+            when = .between
+            from = after.day
+            to = calendar.date(byAdding: .day, value: -1, to: before.day) ?? before.day
+        } else {
+            rest += [after?.raw, before?.raw].compactMap { $0 }
+        }
+        words = rest.joined(separator: " ")
+    }
+
+    /// The query for the search field.
+    func query(calendar: Calendar = .current) -> String {
+        func trimmed(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
+        func value(_ s: String) -> String {
+            let v = trimmed(s).replacingOccurrences(of: "\"", with: "")
+            return v.contains(where: \.isWhitespace) ? "\"\(v)\"" : v
+        }
+        func day(_ date: Date) -> String {
+            let c = calendar.dateComponents([.year, .month, .day], from: date)
+            return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+        }
+        var parts: [String] = []
+        if !trimmed(words).isEmpty { parts.append(trimmed(words)) }
+        let phrase = trimmed(self.phrase.replacingOccurrences(of: "\"", with: ""))
+        if !phrase.isEmpty { parts.append("\"\(phrase)\"") }
+        if !trimmed(project).isEmpty { parts.append("repo:" + value(project)) }
+        if !trimmed(folder).isEmpty { parts.append("path:" + value(folder)) }
+        if sideChatsOnly { parts.append("#side") }
+        let amount = min(max(self.amount, 1), 99_999)
+        switch when {
+        case .anyTime: break
+        case .inLast: parts.append("newer:\(amount)\(unit.rawValue)")
+        case .olderThan: parts.append("older:\(amount)\(unit.rawValue)")
+        case .between:
+            let first = calendar.startOfDay(for: min(from, to))
+            let last = calendar.startOfDay(for: max(from, to))
+            let next = calendar.date(byAdding: .day, value: 1, to: last) ?? last
+            parts.append("after:" + day(first))
+            parts.append("before:" + day(next))
+        }
+        return parts.joined(separator: " ")
+    }
+}
+
+
+
+extension SearchQueryForm {
+    /// The one-click choices of Last active in Search options.
+    struct DatePreset: Identifiable, Equatable, Sendable {
+        let when: When
+        let amount: Int
+        let unit: SearchQuery.DurationUnit
+        var id: String { "\(when.rawValue)-\(amount)\(unit.rawValue)" }
+    }
+    static let datePresets: [DatePreset] = [
+        .init(when: .inLast, amount: 1, unit: .days),
+        .init(when: .inLast, amount: 1, unit: .weeks),
+        .init(when: .inLast, amount: 1, unit: .months),
+        .init(when: .inLast, amount: 3, unit: .months),
+        .init(when: .inLast, amount: 1, unit: .years),
+        .init(when: .olderThan, amount: 1, unit: .months),
+        .init(when: .olderThan, amount: 3, unit: .months),
+        .init(when: .olderThan, amount: 6, unit: .months),
+        .init(when: .olderThan, amount: 1, unit: .years),
+    ]
+    /// The preset the date fields match, if any.
+    var datePreset: DatePreset? {
+        Self.datePresets.first { $0.when == when && $0.amount == amount && $0.unit == unit }
+    }
+    mutating func apply(_ preset: DatePreset) {
+        when = preset.when; amount = preset.amount; unit = preset.unit
+    }
+}
+
+/// One filter typed in the search field, shown as a chip under it that can be removed.
+struct SearchFilterToken: Identifiable, Equatable, Sendable {
+    enum Value: Equatable, Sendable {
+        case olderThan(Int, SearchQuery.DurationUnit)
+        case inLast(Int, SearchQuery.DurationUnit)
+        case before(Date)
+        case since(Date)
+        case project(String)
+        case folder(String)
+        case sideChats
+    }
+    /// Index of its first word in the query; with repo: NAME the value is a second word.
+    let id: Int
+    let wordCount: Int
+    let value: Value
+
+    /// The filters in a query, in the order typed. A filter that cannot be read is left out;
+    /// the search reports it.
+    static func all(in query: String, calendar: Calendar = .current) -> [SearchFilterToken] {
+        guard let lexemes = try? SearchQuery.lex(query) else { return [] }
+        var tokens: [SearchFilterToken] = []
+        var i = 0
+        while i < lexemes.count {
+            let start = i, token = lexemes[i]; i += 1
+            guard !token.quoted else { continue }
+            let lower = token.value.lowercased()
+            if lower == "#side" { tokens.append(.init(id: start, wordCount: 1, value: .sideChats)); continue }
+            if lower.hasPrefix("repo:") || lower.hasPrefix("path:") {
+                var value = String(token.value.dropFirst(5))
+                if value.isEmpty, i < lexemes.count, !lexemes[i].value.contains(":") { value = lexemes[i].value; i += 1 }
+                guard !value.isEmpty else { continue }
+                tokens.append(.init(id: start, wordCount: i - start,
+                                    value: lower.hasPrefix("repo:") ? .project(value) : .folder(value)))
+                continue
+            }
+            guard let key = SearchQuery.dateFilterKey(lower) else { continue }
+            let value = String(token.value.dropFirst(key.count))
+            switch key.replacingOccurrences(of: "_than", with: "") {
+            case "older:": if let (n, u) = SearchQuery.duration(value) { tokens.append(.init(id: start, wordCount: 1, value: .olderThan(n, u))) }
+            case "newer:": if let (n, u) = SearchQuery.duration(value) { tokens.append(.init(id: start, wordCount: 1, value: .inLast(n, u))) }
+            case "before:": if let d = SearchQuery.day(value, calendar: calendar) { tokens.append(.init(id: start, wordCount: 1, value: .before(d))) }
+            default: if let d = SearchQuery.day(value, calendar: calendar) { tokens.append(.init(id: start, wordCount: 1, value: .since(d))) }
+            }
+        }
+        return tokens
+    }
+
+    /// The query without this filter; the rest is kept as typed.
+    static func removing(_ token: SearchFilterToken, from query: String, calendar: Calendar = .current) -> String {
+        guard all(in: query, calendar: calendar).contains(token), let lexemes = try? SearchQuery.lex(query) else { return query }
+        let dropped = token.id..<(token.id + token.wordCount)
+        return lexemes.indices.filter { !dropped.contains($0) }.map { lexemes[$0].raw }.joined(separator: " ")
+    }
+}
+

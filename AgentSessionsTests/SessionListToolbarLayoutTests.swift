@@ -41,9 +41,9 @@ final class SessionListToolbarLayoutTests: XCTestCase {
         let enabled = SessionWindowCommands.Availability(resume: true)
         var action = 0
         commands.update(enabled, resume: { action = 1 }, copyResumeCommand: nil,
-                        openInCodexDesktop: nil, setFolding: nil)
+                        open: nil, setFolding: nil)
         commands.update(enabled, resume: { action = 2 }, copyResumeCommand: nil,
-                        openInCodexDesktop: nil, setFolding: nil)
+                        open: nil, setFolding: nil)
         commands.resume?()
 
         XCTAssertEqual(action, 2)
