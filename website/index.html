@@ -234,6 +234,19 @@
     section.feature { padding: 56px 0; }
   }
 
+  /* Search options (added December 2026) */
+  .typed { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; margin: 56px 0 0; padding-top: 36px; border-top: 1px solid var(--rule); }
+  .typed h3 { font-family: var(--serif); font-weight: 400; font-size: 26px; line-height: 1.15; margin: 0 0 12px; }
+  .typed p { color: var(--muted); font-size: 16px; margin: 0; }
+  .typed dl { margin: 0; }
+  .typed dl div { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr); gap: 16px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--faint); }
+  .typed dl div:first-child { padding-top: 0; }
+  .typed dt { margin: 0; }
+  .typed dt code { font-size: 15px; white-space: nowrap; }
+  .typed dd { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.4; }
+  @media (max-width: 900px) { .typed { grid-template-columns: 1fr; gap: 20px; } }
+  @media (max-width: 560px) { .typed dl div { grid-template-columns: 1fr; gap: 4px; } }
+
 </style>
 </head>
 <body>
@@ -243,6 +256,7 @@
       <a class="brand" href="./"><img src="favicon.svg" alt="" width="28" height="28">SessionRecall</a>
       <nav aria-label="On this page">
         <a href="#search">Search</a>
+        <a href="#filters">Filters</a>
         <a href="#history">Session history</a>
         <a href="#results">Results</a>
         <a href="#install">Install</a>
@@ -301,6 +315,48 @@
   </div>
 </section>
 
+<section class="feature" id="filters" aria-labelledby="filters-title">
+  <div class="wrap">
+    <div class="feature-head">
+      <p class="eyebrow">Search options</p>
+      <h2 class="big" id="filters-title">Remember roughly when it happened? Say so.</h2>
+      <p class="intro">Keep a search to chats last active in the past week, more than a month ago or between two days, to one project or folder, or to one part of the chats. Search options builds the search for you and writes it into the search field, so every filter stays in plain sight.</p>
+    </div>
+    <figure class="shot">
+      <div class="frame">
+        <img src="shots/sessionrecall-filters.webp" width="1440" height="900" loading="lazy" alt="SessionRecall searching for AirTag in chats last active more than a month ago. Search options is open under the search field with AirTag in Words and Older than 1 month chosen under Last active. Behind it, a chip reading Older than 1 month sits under the search field, three Lock Anyway chats from a month ago are listed, and the open chat highlights AirTag in the agent's reply.">
+        <span class="pin" style="left:50.4%;top:4.6%">1</span>
+        <span class="pin" style="left:31.5%;top:35.8%">2</span>
+        <span class="pin" style="left:31.5%;top:61.3%">3</span>
+        <span class="pin" style="left:14.4%;top:13.9%">4</span>
+      </div>
+      <figcaption>Searching for AirTag in chats last active more than a month ago: 3 of 23 real chats from building Lock Anyway, SessionRecall and HDR Always On.</figcaption>
+    </figure>
+    <ol class="legend">
+      <li><span><b>Search options.</b> The button in the search field, or ⌥⌘O.</span></li>
+      <li><span><b>When it happened.</b> The past day, week, month or year, older than one, three or six months or a year, or your own range.</span></li>
+      <li><span><b>What it will search for,</b> written the way you could type it yourself.</span></li>
+      <li><span><b>Filters stay in view.</b> Each one is a chip under the search field. Its × takes it off.</span></li>
+    </ol>
+    <div class="typed">
+      <div>
+        <h3>Or type them</h3>
+        <p>Filters go anywhere in the search field, next to the words you remember, and combine with each other. Amounts take h, d, w, m for months, or y, so <code>older:1m newer:3m</code> finds chats from one to three months ago.</p>
+      </div>
+      <dl>
+        <div><dt><code>older:2m</code></dt><dd>Last active more than two months ago</dd></div>
+        <div><dt><code>newer:1w</code></dt><dd>Active in the past week</dd></div>
+        <div><dt><code>before:2026-10-01</code></dt><dd>Last active before that day</dd></div>
+        <div><dt><code>after:2026-10-01</code></dt><dd>Last active on that day or later</dd></div>
+        <div><dt><code>repo:NAME</code></dt><dd>The project's name contains NAME</dd></div>
+        <div><dt><code>path:VALUE</code></dt><dd>The working folder contains VALUE</dd></div>
+        <div><dt><code>"exact phrase"</code></dt><dd>These words together, in this order</dd></div>
+        <div><dt><code>#side</code></dt><dd>Codex side chats only</dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
 <section class="feature" id="history" aria-labelledby="history-title">
   <div class="wrap hist">
     <div>
@@ -334,7 +390,7 @@
     <p class="intro">Codex, Claude Code, Cursor and the other coding agents each save their sessions as files on your Mac, in their own formats and folders. SessionRecall reads them where they are and shows them side by side. Nothing is uploaded.</p>
     <div class="feats">
       <div><h3>Every agent in one list</h3><p>Codex, Claude Code, Cursor, GitHub Copilot CLI, OpenCode, Cline and ten more, read from the files they already write.</p></div>
-      <div><h3>Search that ranks</h3><p>Every word of every session is indexed, tool output included. The chat you meant comes first, with the passage that matched.</p></div>
+      <div><h3>Search that ranks</h3><p>Every word of every session is indexed, tool output included. The chat you meant comes first, with the passage that matched. Filters keep it to a date, a project or a folder.</p></div>
       <div><h3>Read and resume</h3><p>Each turn shows the prompt and the answer, with tool calls a click away. Resume supported sessions in Terminal, iTerm2, Warp, Ghostty or Macterm.</p></div>
       <div><h3>See what it costs</h3><p>The Quota Meter shows which Codex or Claude session is using up your limits. Session Info lists models, tokens and API-equivalent cost.</p></div>
     </div>
