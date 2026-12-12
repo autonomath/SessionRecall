@@ -57,6 +57,46 @@ enum UnifiedTableSelectionPolicy {
     }
 }
 
+enum SearchFieldKeyboardPolicy {
+    enum ReturnAction: Equatable {
+        case runSearch
+        case openSelected
+    }
+
+    /// Computes the next selected row ID and index when stepping with Up (-1) or Down (+1)
+    /// while focus stays in the search field.
+    static func nextSelection(
+        in rowIDs: [String],
+        currentSelectionID: String?,
+        delta: Int
+    ) -> (id: String, index: Int)? {
+        guard !rowIDs.isEmpty else { return nil }
+        if let current = currentSelectionID, let index = rowIDs.firstIndex(of: current) {
+            let nextIndex = min(max(index + delta, 0), rowIDs.count - 1)
+            return (rowIDs[nextIndex], nextIndex)
+        }
+        let fallbackIndex = delta >= 0 ? 0 : rowIDs.count - 1
+        return (rowIDs[fallbackIndex], fallbackIndex)
+    }
+
+    /// Decides whether pressing Return in the search field flushes/runs a search or opens
+    /// the selected conversation in its target app/terminal.
+    static func returnAction(
+        fieldText: String,
+        appliedQuery: String,
+        hasOpenableRow: Bool,
+        forceDeepSearch: Bool
+    ) -> ReturnAction {
+        if forceDeepSearch { return .runSearch }
+        let trimmedField = fieldText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedApplied = appliedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmedField != trimmedApplied {
+            return .runSearch
+        }
+        return hasOpenableRow ? .openSelected : .runSearch
+    }
+}
+
 enum UnifiedRowsStabilityPolicy {
     static func shouldHoldRowsDuringRunningSearch(
         isSearchRunning: Bool,
@@ -502,6 +542,9 @@ struct UnifiedSessionsView: View {
 	    // whether a second updateCachedRows() call is actually needed (see there).
 	    @State private var selectionReplacementDeferredDuringChurn: Bool = false
 	    @State private var isAutoSelectingFromSearch: Bool = false
+	    @State private var searchSelectionFocusGeneration: Int = 0
+	    @State private var shouldAutoSelectFirstSearchResult: Bool = false
+	    @State private var scrollToSelectionToken: Int = 0
     @State private var hasEverHadSessions: Bool = false
     @State private var hasUserManuallySelected: Bool = false
     @State private var showAgentEnablementNotice: Bool = false
@@ -946,7 +989,10 @@ struct UnifiedSessionsView: View {
             SessionListHeader(
                 unified: unified, search: searchCoordinator, focus: focusCoordinator,
                 searchState: searchState, filters: sessionListFilterModel, scope: sessionScope,
-                runSearch: { runSessionSearch(deepScan: $0) }
+                runSearch: { runSessionSearch(deepScan: $0) },
+                onMoveSelection: { moveSelectionFromSearch(delta: $0) },
+                hasOpenableSelection: { hasOpenableSessionForSearchReturn },
+                onOpenSelected: { openSelectedSessionFromSearch() }
             )
             .background(Self.listPaneBackground)
             .overlay(alignment: .bottom) { paneHairline(.horizontal) }
@@ -1217,6 +1263,13 @@ struct UnifiedSessionsView: View {
             // Removed separate Refresh column to avoid churn
 	        }
 	        .id(UnifiedTableIdentityPolicy.tableIdentity(columnLayoutID: columnLayoutID, reorderGeneration: tableReorderGeneration))
+	        .background(
+                SessionTableScrollBridge(
+                    targetRowIndex: selectedRowIndexInCachedRows,
+                    expectedRowCount: cachedRows.count,
+                    scrollToken: scrollToSelectionToken
+                )
+            )
 	        .tableStyle(.inset(alternatesRowBackgrounds: false))
             // Transparent table so the flat "sidebar" pane background shows through;
             // system white zebra is dropped (see listPaneBackground).
@@ -1492,18 +1545,22 @@ struct UnifiedSessionsView: View {
             }
         }
         .onChange(of: searchCoordinator.results) { _, _ in
-            updateCachedRows()
-            // If we have search results but no valid selection (none selected or selected not in results),
-            // auto-select the first match without stealing focus
-            if selection == nil, let first = cachedRows.first {
-                isAutoSelectingFromSearch = true
-                setActiveSelection(first.id, source: first.source, userInitiated: false)
-                // Reset the flag on the next runloop to ensure onChange handlers have observed it
-                DispatchQueue.main.async { isAutoSelectingFromSearch = false }
+            let shouldSelectTop = shouldAutoSelectFirstSearchResult
+            withPreservedSearchFocus {
+                updateCachedRows()
+                let hasValidSelection = selection.map { cachedRowByID[$0] != nil } ?? false
+                if let first = cachedRows.first, (shouldSelectTop || !hasValidSelection) {
+                    shouldAutoSelectFirstSearchResult = false
+                    setActiveSelection(first.id, source: first.source, userInitiated: false)
+                    scrollToSelectionToken &+= 1
+                }
+                refreshSelectionSourceFromCachedRows()
             }
-            refreshSelectionSourceFromCachedRows()
-	        }
-        .onChange(of: unified.queryDraft) { _, _ in searchSortChosen = false }
+        }
+        .onChange(of: unified.queryDraft) { _, newValue in
+            searchSortChosen = false
+            shouldAutoSelectFirstSearchResult = !newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
 	    }
 
 	    private var footerIsBusy: Bool {
@@ -2497,8 +2554,65 @@ struct UnifiedSessionsView: View {
     }
 
             private var selectedSession: Session? { selection.flatMap { id in cachedRowByID[id] } }
+            private var selectedRowIndexInCachedRows: Int? {
+                guard let id = selection else { return nil }
+                return cachedRowIDs.firstIndex(of: id)
+            }
             private var settledSelectedSession: Session? {
                 settledSelection.flatMap { id in cachedRowByID[id] }
+            }
+
+            private func withPreservedSearchFocus(_ body: () -> Void) {
+                searchSelectionFocusGeneration &+= 1
+                let gen = searchSelectionFocusGeneration
+                isAutoSelectingFromSearch = true
+                body()
+                DispatchQueue.main.async {
+                    if searchSelectionFocusGeneration == gen {
+                        isAutoSelectingFromSearch = false
+                    }
+                }
+            }
+
+            private func moveSelectionFromSearch(delta: Int) {
+                guard let next = SearchFieldKeyboardPolicy.nextSelection(
+                    in: cachedRowIDs,
+                    currentSelectionID: selection,
+                    delta: delta
+                ), let session = cachedRowByID[next.id] else {
+                    return
+                }
+                shouldAutoSelectFirstSearchResult = false
+                withPreservedSearchFocus {
+                    setActiveSelection(session.id, source: session.source, userInitiated: true)
+                    scrollToSelectionToken &+= 1
+                }
+            }
+
+            private var targetSessionForSearchReturn: Session? {
+                if let selected = selectedSession {
+                    return rowOpenAction(for: selected) != nil ? selected : nil
+                }
+                if let first = cachedRows.first, rowOpenAction(for: first) != nil {
+                    return first
+                }
+                return nil
+            }
+
+            private var hasOpenableSessionForSearchReturn: Bool {
+                targetSessionForSearchReturn != nil
+            }
+
+            private func openSelectedSessionFromSearch() -> Bool {
+                guard let target = targetSessionForSearchReturn else { return false }
+                if selection != target.id {
+                    withPreservedSearchFocus {
+                        setActiveSelection(target.id, source: target.source, userInitiated: true)
+                        scrollToSelectionToken &+= 1
+                    }
+                }
+                openChat(target)
+                return true
             }
 
             static func sideChatParentContexts(for rows: [Session],
@@ -5834,6 +5948,9 @@ private struct UnifiedSearchFiltersView: View {
     @ObservedObject var focus: WindowFocusCoordinator
     @ObservedObject var searchState: UnifiedSearchState
     let runSearch: (Bool) -> Void
+    var onMoveSelection: (Int) -> Void = { _ in }
+    var hasOpenableSelection: () -> Bool = { false }
+    var onOpenSelected: () -> Bool = { false }
     @Binding var searchDebouncer: DispatchWorkItem?
     // The pi/kimi/grok enablement flags this view used to AND into its two `search.start`
     // calls are gone: the allow-list now comes from `unified.allowedSearchSources()`, which
@@ -5956,7 +6073,12 @@ private struct UnifiedSearchFiltersView: View {
                                                              }),
                                    focusRequestToken: focusRequestToken,
                                    replaceToken: fieldReplaceToken,
-                                   onCommit: { startSearchImmediate() },
+                                   onCommit: { forceDeepSearch in
+                                       handleReturnFromSearchField(forceDeepSearch: forceDeepSearch)
+                                   },
+                                   onMoveSelection: { delta in
+                                       handleMoveSelectionFromSearchField(delta)
+                                   },
                                    onEscape: { handleEscapeFromSearchField() })
                     .frame(minWidth: 64)
                     .help(searchHelpText)
@@ -6006,6 +6128,11 @@ private struct UnifiedSearchFiltersView: View {
                 if searchState.query != unified.queryDraft {
                     searchState.query = unified.queryDraft
                 }
+                if AppWindowRouter.consumePendingSearchFocus() {
+                    focus.perform(.closeAllSearch)
+                    focus.perform(.openSessionSearch)
+                    requestSearchFocus()
+                }
             }
             .onChange(of: fieldText) { _, newValue in
                 TypingActivity.shared.bump()
@@ -6043,6 +6170,7 @@ private struct UnifiedSearchFiltersView: View {
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .openSessionsSearchFromMenu)) { _ in
+                _ = AppWindowRouter.consumePendingSearchFocus()
                 requestSearchFocus()
             }
 
@@ -6079,6 +6207,36 @@ private struct UnifiedSearchFiltersView: View {
     private func startSearchImmediate() {
         handOnFieldText()
         runSearch(true)
+    }
+
+    private func handleMoveSelectionFromSearchField(_ delta: Int) {
+        let trimmedField = fieldText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedApplied = unified.queryDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmedField != trimmedApplied {
+            handOnFieldText()
+            if !trimmedField.isEmpty {
+                runSearch(false)
+                return
+            }
+        }
+        onMoveSelection(delta)
+    }
+
+    private func handleReturnFromSearchField(forceDeepSearch: Bool) {
+        let action = SearchFieldKeyboardPolicy.returnAction(
+            fieldText: fieldText,
+            appliedQuery: unified.queryDraft,
+            hasOpenableRow: hasOpenableSelection(),
+            forceDeepSearch: forceDeepSearch
+        )
+        switch action {
+        case .openSelected:
+            if !onOpenSelected() {
+                startSearchImmediate()
+            }
+        case .runSearch:
+            startSearchImmediate()
+        }
     }
 
     /// Waits for typing to pause, then updates the list and transcript and starts the search.
@@ -6172,6 +6330,9 @@ struct SessionListHeader: View {
     let filters: SessionListFilterModel
     let scope: SessionScope
     let runSearch: (Bool) -> Void
+    var onMoveSelection: (Int) -> Void = { _ in }
+    var hasOpenableSelection: () -> Bool = { false }
+    var onOpenSelected: () -> Bool = { false }
 
     @State private var searchDebouncer: DispatchWorkItem?
 
@@ -6180,6 +6341,9 @@ struct SessionListHeader: View {
         VStack(alignment: .leading, spacing: LayoutTokens.xs) {
             SessionListToolbarRow(unified: unified, search: search, focus: focus,
                                   searchState: searchState, filters: filters, runSearch: runSearch,
+                                  onMoveSelection: onMoveSelection,
+                                  hasOpenableSelection: hasOpenableSelection,
+                                  onOpenSelected: onOpenSelected,
                                   searchDebouncer: $searchDebouncer)
             if hasQuery || !scope.isEmpty {
                 SessionSearchFeedback(search: search, hasQuery: hasQuery, scope: scope) {
@@ -6205,6 +6369,9 @@ struct SessionListToolbarRow: View {
     let searchState: UnifiedSearchState
     let filters: SessionListFilterModel
     let runSearch: (Bool) -> Void
+    var onMoveSelection: (Int) -> Void = { _ in }
+    var hasOpenableSelection: () -> Bool = { false }
+    var onOpenSelected: () -> Bool = { false }
     @Binding var searchDebouncer: DispatchWorkItem?
 
     var body: some View {
@@ -6220,6 +6387,9 @@ struct SessionListToolbarRow: View {
 
             UnifiedSearchFiltersView(unified: unified, search: search, focus: focus,
                                      searchState: searchState, runSearch: runSearch,
+                                     onMoveSelection: onMoveSelection,
+                                     hasOpenableSelection: hasOpenableSelection,
+                                     onOpenSelected: onOpenSelected,
                                      searchDebouncer: $searchDebouncer)
 
         }
@@ -6444,7 +6614,8 @@ private struct ToolbarSearchTextField: NSViewRepresentable {
     /// Bumped when the text is replaced from outside the field (Search options, a filter chip),
     /// so the field shows it even while it is being edited.
     var replaceToken: Int = 0
-    var onCommit: () -> Void
+    var onCommit: (Bool) -> Void
+    var onMoveSelection: (Int) -> Void = { _ in }
     var onEscape: () -> Bool
 
     class Coordinator: NSObject, NSTextFieldDelegate {
@@ -6468,8 +6639,17 @@ private struct ToolbarSearchTextField: NSViewRepresentable {
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+            if commandSelector == #selector(NSResponder.moveDown(_:)) {
+                parent.onMoveSelection(1)
+                return true
+            }
+            if commandSelector == #selector(NSResponder.moveUp(_:)) {
+                parent.onMoveSelection(-1)
+                return true
+            }
             if commandSelector == #selector(NSResponder.insertNewline(_:)) {
-                parent.onCommit()
+                let forceDeepSearch = NSApp.currentEvent?.modifierFlags.contains(.shift) == true
+                parent.onCommit(forceDeepSearch)
                 return true
             }
             if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
@@ -6526,24 +6706,111 @@ private struct ToolbarSearchTextField: NSViewRepresentable {
         if focusRequestToken != context.coordinator.lastFocusRequestToken {
             context.coordinator.lastFocusRequestToken = focusRequestToken
             context.coordinator.didRequestFocus = false
-            requestFocus(tf, coordinator: context.coordinator)
+            requestFocus(tf, coordinator: context.coordinator, selectAll: true)
         } else if isFirstResponder {
             // `NSTextField` becomes first responder via a field editor, so we can't reliably compare
             // against `window.firstResponder`. Instead, request focus once when asked.
             if !context.coordinator.didRequestFocus {
-                requestFocus(tf, coordinator: context.coordinator)
+                requestFocus(tf, coordinator: context.coordinator, selectAll: false)
             }
         } else {
             context.coordinator.didRequestFocus = false
         }
     }
 
-    private func requestFocus(_ tf: NSTextField, coordinator: Coordinator) {
+    private func requestFocus(_ tf: NSTextField, coordinator: Coordinator, selectAll: Bool) {
         coordinator.didRequestFocus = true
-        DispatchQueue.main.async { [weak tf] in
-            guard let tf, let window = tf.window else { return }
-            _ = window.makeFirstResponder(tf)
+        let applyFocus: () -> Bool = { [weak tf] in
+            guard let tf, let window = tf.window else { return false }
+            let ok = window.makeFirstResponder(tf)
+            if selectAll, let editor = tf.currentEditor() {
+                editor.selectAll(nil)
+            }
+            return ok && tf.currentEditor() != nil
         }
+        DispatchQueue.main.async {
+            if !applyFocus() {
+                // Retry once after app activation / Space switch finishes making the window key.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                    _ = applyFocus()
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Session Table Scroll Bridge
+
+/// Scrolls the session list's underlying `NSTableView` to keep the selected row visible
+/// when selection moves via keyboard navigation while focus stays in the search field.
+private struct SessionTableScrollBridge: NSViewRepresentable {
+    let targetRowIndex: Int?
+    let expectedRowCount: Int
+    let scrollToken: Int
+
+    final class Coordinator {
+        var lastScrollToken: Int = 0
+        weak var cachedTableView: NSTableView?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        view.isHidden = true
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        guard scrollToken != context.coordinator.lastScrollToken else { return }
+        context.coordinator.lastScrollToken = scrollToken
+        guard let targetRowIndex, targetRowIndex >= 0 else { return }
+
+        DispatchQueue.main.async { [weak nsView] in
+            guard let nsView else { return }
+            guard let tableView = resolveTableView(
+                from: nsView,
+                coordinator: context.coordinator,
+                expectedRowCount: expectedRowCount
+            ) else {
+                return
+            }
+            guard targetRowIndex < tableView.numberOfRows else { return }
+            tableView.scrollRowToVisible(targetRowIndex)
+        }
+    }
+
+    private func resolveTableView(from anchor: NSView, coordinator: Coordinator, expectedRowCount: Int) -> NSTableView? {
+        if let cached = coordinator.cachedTableView, cached.window != nil {
+            return cached
+        }
+        var current: NSView? = anchor.superview
+        for _ in 0..<8 {
+            guard let container = current else { break }
+            if let found = findSessionTableView(in: container, expectedRowCount: expectedRowCount) {
+                coordinator.cachedTableView = found
+                return found
+            }
+            if container is NSSplitView { break }
+            current = container.superview
+        }
+        return nil
+    }
+
+    private func findSessionTableView(in root: NSView, expectedRowCount: Int) -> NSTableView? {
+        var queue: [NSView] = [root]
+        var fallback: NSTableView?
+        while !queue.isEmpty {
+            let node = queue.removeFirst()
+            if let tv = node as? NSTableView, !(tv is BlockTableView) {
+                if tv.numberOfRows == expectedRowCount {
+                    return tv
+                }
+                if fallback == nil { fallback = tv }
+            }
+            queue.append(contentsOf: node.subviews)
+        }
+        return fallback
     }
 }
 

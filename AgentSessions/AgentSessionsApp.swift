@@ -45,6 +45,7 @@ enum AppWindowRouter {
     @MainActor static var openAgentSessionsWindow: (() -> Void)?
     @MainActor static var openAgentCockpitWindow: (() -> Void)?
     @MainActor private static var didAttemptPinnedCockpitLaunchRestore: Bool = false
+    @MainActor private static var pendingSearchFocus: Bool = false
 
     @MainActor private static func existingWindow(identifier: String) -> NSWindow? {
         NSApp.windows.first(where: { $0.identifier?.rawValue == identifier })
@@ -59,6 +60,7 @@ enum AppWindowRouter {
     }
 
     @MainActor static func showAgentSessionsWindow() {
+        if NSApp.isHidden { NSApp.unhide(nil) }
         NSApp.activate(ignoringOtherApps: true)
         // Closed windows can linger in NSApp.windows, so prefer one already on
         // screen, then a minimized one, before reshowing a closed one.
@@ -74,6 +76,19 @@ enum AppWindowRouter {
             openAgentSessionsWindow()
             return
         }
+    }
+
+    /// Brings the main window to the front (reopening it if closed) and focuses the session search field.
+    @MainActor static func openSessionsSearch() {
+        pendingSearchFocus = true
+        showAgentSessionsWindow()
+        NotificationCenter.default.post(name: .openSessionsSearchFromMenu, object: nil)
+    }
+
+    @MainActor static func consumePendingSearchFocus() -> Bool {
+        guard pendingSearchFocus else { return false }
+        pendingSearchFocus = false
+        return true
     }
 
     @MainActor static var isAgentSessionsWindowVisible: Bool {
@@ -722,6 +737,9 @@ final class AgentSessionsApplicationDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor in ClaudeCloudLiveModel.shared.startIfNeeded() }
         OpenCodePresenceIntegrationModel.shared.start()
         OpenCodeRateSampler.startShared()
+        GlobalSearchShortcutController.shared.start {
+            AppWindowRouter.openSessionsSearch()
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {

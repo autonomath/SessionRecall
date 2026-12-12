@@ -32442,6 +32442,142 @@
           }
         }
       }
+    },
+    "Bring SessionRecall to the front and start searching from any app.": {
+      "comment": "Settings, General: caption explaining the global search keyboard shortcut.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bring SessionRecall to the front and start searching from any app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在任意应用中将 SessionRecall 置前并立即开始搜索。"
+          }
+        }
+      }
+    },
+    "Clear shortcut": {
+      "comment": "Settings, General: tooltip and accessibility label for clearing the global search shortcut.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear shortcut"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除快捷键"
+          }
+        }
+      }
+    },
+    "Click to record": {
+      "comment": "Settings, General: placeholder inside the global shortcut recorder when no shortcut is set.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click to record"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击录制"
+          }
+        }
+      }
+    },
+    "Could not register %@. Another app or macOS may already use it.": {
+      "comment": "Settings, General: warning shown when macOS rejects registering the global search shortcut.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not register %@. Another app or macOS may already use it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法注册 %@。其他应用或 macOS 可能已占用该快捷键。"
+          }
+        }
+      }
+    },
+    "Global search shortcut": {
+      "comment": "Settings, General: accessibility label for the global search shortcut recorder.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Global search shortcut"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全局搜索快捷键"
+          }
+        }
+      }
+    },
+    "Keyboard Shortcut": {
+      "comment": "Settings, General: section header for the global keyboard shortcut.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keyboard Shortcut"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "键盘快捷键"
+          }
+        }
+      }
+    },
+    "Search Sessions": {
+      "comment": "Settings, General: row label for the global session search shortcut.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search Sessions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索会话"
+          }
+        }
+      }
+    },
+    "Type shortcut…": {
+      "comment": "Settings, General: prompt inside the global shortcut recorder while waiting for a keypress.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type shortcut…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请按下快捷键…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

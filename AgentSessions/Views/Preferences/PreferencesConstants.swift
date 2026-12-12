@@ -3,6 +3,7 @@ import Foundation
 enum PreferencesKey {
     // Persistent tab + global toggles
     static let lastSelectedTab = "PreferencesLastSelectedTab"
+    static let globalSearchShortcut = "GlobalSearchShortcut"
     static let showUsageStrip = "ShowUsageStrip"
     static let showClaudeUsageStrip = "ShowClaudeUsageStrip"
     static let codexUsageEnabled = "CodexUsageEnabled"

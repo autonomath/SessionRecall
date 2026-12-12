@@ -25,6 +25,16 @@ extension PreferencesView {
                 }
             }
 
+            sectionHeader("Keyboard Shortcut")
+            VStack(alignment: .leading, spacing: 12) {
+                labeledRow("Search Sessions") {
+                    GlobalShortcutRecorderView(controller: GlobalSearchShortcutController.shared)
+                }
+                Text("Bring SessionRecall to the front and start searching from any app.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             sectionHeader("Resume")
             VStack(alignment: .leading, spacing: 12) {
                 // Terminal app preference for both Codex and Claude resumes

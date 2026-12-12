@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## SessionRecall 1.4.1 - 2026-12-12
+
+- Global search shortcut: press ⌃⌥⌘R from any app to bring SessionRecall to the front (reopening the main window if closed), focus the search field, and select any existing query so you can start typing immediately. Registered through Carbon with no Accessibility permission needed, and configurable (record, clear, or reset to default) in Settings > General > Keyboard Shortcut.
+- Keyboard-only search navigation: while typing in the search field, Up and Down (or ⌃P and ⌃N) move selection through the matching conversations and scroll the list without leaving the search field, and new searches automatically select the top match. Press Return to open the selected conversation in its app or terminal (if pressed during the typing pause, Return flushes and runs the search first; Shift+Return forces a deep scan of remaining unindexed sessions).
+
 ## SessionRecall 1.4 - 2026-12-11
 
 - Search can be limited by date. Type older:2m, newer:1w, before:2026-10-01 or after:2026-10-01 in the session search field, with h, d, w, m (months) or y, to keep chats by the date the list shows; Gmail's older_than: and newer_than: work too, and a filter alone lists every chat it lets through. "network older:2m" finds chats about networks last active more than two months ago.
