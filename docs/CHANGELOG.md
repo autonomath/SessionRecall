@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## SessionRecall 1.4.2 - 2026-12-14
+
+- Updated the Agent Sessions base to 8.0.1. Grok Build 2.x sessions appear in Sessions with their messages and tool activity, and search reads them. OpenCode transcripts and search keep assistant text that a reply stored both inline and in separate parts.
+- The floating Quota Meter keeps updating behind other apps and stops background polling while it is minimized or hidden. On macOS 26 the menu bar meter grows and shrinks with rows that load after it opens. Cost estimates use updated Gemini 4 and DeepSeek V4.1 Flash rates.
+
 ## SessionRecall 1.4.1 - 2026-12-12
 
 - Global search shortcut: press ⌃⌥⌘R from any app to bring SessionRecall to the front (reopening the main window if closed), focus the search field, and select any existing query so you can start typing immediately. Registered through Carbon with no Accessibility permission needed, and configurable (record, clear, or reset to default) in Settings > General > Keyboard Shortcut.
@@ -72,18 +77,45 @@ All notable changes to this project will be documented in this file.
 - **Archived and deleted sessions leave the index.** When Codex moved a session to `archived_sessions`, the old path stayed in the index database forever. Rows of files that are gone are now removed, unless their folder is missing too (an unmounted drive).
 - **Opening a search result lands on the match in long chats and chats still being written.** A long chat first shows its last part while the rest loads, and a chat being written can be a few seconds behind what search read. The jump to the match ran on what was loaded, so the match was counted (1/1) but never shown. The jump now waits for the whole chat, or for the new text to arrive, and turns Tools on when the match is in tool output. A jump that turned Tools on is no longer pulled back to the end of the chat a moment later.
 
+## [8.0.1] - 2026-12-11
+
+### Highlights
+
+- **Grok Build 2.x history is now available.** Browse Grok Build sessions with their messages and tool activity. Older Cursor sessions still appear under Cursor.
+
+### Improvements
+
+- **Updated cost estimates.** Session Runway covers the observed Gemini 4 Hydrogen and Neon effort variants. OpenCode estimates use the published promotional rates for DeepSeek V4.1 Flash and Solar Mini 4 on the dates they apply.
+
+### Bug Fixes
+
+- **The floating Quota Meter keeps updating while you work in other apps.** It refreshes even when unpinned and pauses background polling when minimized, hidden, or closed.
+- **The notch fits quota rows that load after it opens.** On macOS 26, the menu bar meter grows and shrinks with its contents.
+- **OpenCode retains more assistant content.** Transcripts and search include inline content when the same reply also stores parts separately.
+
+### Maintenance
+
+- Isolated the standalone Codex quota check from the app’s tmux cleanup.
+
 ## [8.0] - 2026-12-03
 
 ### Highlights
 
-- **See which Antigravity session is using your quota.** Quota Meter shows 5-hour and weekly account balances and reset times for Gemini and Other. Claude and GPT models inside Antigravity use the Other pool. Turn on **Enable Antigravity tracking** in Settings → Usage Tracking.
-- **Follow Gemini and Claude side by side.** Session Runway groups active Antigravity CLI sessions by their current model and shows estimated quota burn, tokens per hour, or estimated API-equivalent cost per hour. It reads local transcripts and requires no CLI hooks.
-- **Find Antigravity conversations by project.** Sessions uses saved project folders and generated titles when available. Child sessions appear beneath their parent. Open Antigravity Desktop and copy a conversation ID from the session actions.
+- **Antigravity Desktop and CLI, together in Agent Sessions.** Find a Desktop conversation you worked on yesterday, then see which CLI session is using your plan right now.
+
+### Features
+
+- **Desktop and CLI history in one list.** Browse and search both surfaces alongside Codex, Claude Code, and your other agents.
+- **Projects, titles, and child sessions.** See saved project folders, generated conversation titles, and nested child sessions where Antigravity records them.
+- **Pick up your work.** Resume supported CLI conversations in your terminal. For Desktop conversations, open Antigravity or copy the conversation ID from the session menu.
+- **Two pools at a glance.** See 5-hour and weekly account balances and reset times for **Gemini** and **Other**. Claude and GPT models used inside Antigravity draw from Other.
+- **Live Session Runway for CLI.** See which session is using each pool, how fast it’s going, and how it compares with your other sessions. Switch between estimated quota burn, tokens per hour, and estimated API-equivalent dollars per hour.
+- **Set up in one place.** Turn on **Enable Antigravity tracking** in **Settings → Usage Tracking**. Session Runway reads local transcripts and works without CLI hooks.
 
 ### Improvements
 
-- Quota Meter retains the latest Antigravity balance for up to five minutes during a temporary refresh failure and labels it while retrying.
-- Runway starts after a minute of observation and shows up to five minutes of activity. When account quota is unavailable, the quota views show token pace. Incomplete usage shows as unavailable.
+- **Keep the last balance during a brief outage.** Quota Meter labels its last Antigravity reading while retrying, for up to five minutes.
+- **See pace when usage is available.** Runway starts after one minute and uses up to five minutes of observation. Quota views use token pace when account quota is unavailable.
 
 ## [7.0.2] - 2026-12-02
 
