@@ -235,17 +235,17 @@
   }
 
   /* Search options (added December 2026) */
-  .typed { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; margin: 56px 0 0; padding-top: 36px; border-top: 1px solid var(--rule); }
-  .typed h3 { font-family: var(--serif); font-weight: 400; font-size: 26px; line-height: 1.15; margin: 0 0 12px; }
-  .typed p { color: var(--muted); font-size: 16px; margin: 0; }
-  .typed dl { margin: 0; }
-  .typed dl div { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr); gap: 16px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--faint); }
-  .typed dl div:first-child { padding-top: 0; }
-  .typed dt { margin: 0; }
-  .typed dt code { font-size: 15px; white-space: nowrap; }
-  .typed dd { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.4; }
-  @media (max-width: 900px) { .typed { grid-template-columns: 1fr; gap: 20px; } }
-  @media (max-width: 560px) { .typed dl div { grid-template-columns: 1fr; gap: 4px; } }
+  .typed-filters { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; margin: 56px 0 0; padding-top: 36px; border-top: 1px solid var(--rule); }
+  .typed-filters h3 { font-family: var(--serif); font-weight: 400; font-size: 26px; line-height: 1.15; margin: 0 0 12px; }
+  .typed-filters p { color: var(--muted); font-size: 16px; margin: 0; }
+  .typed-filters dl { margin: 0; }
+  .typed-filters dl div { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr); gap: 16px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--faint); }
+  .typed-filters dl div:first-child { padding-top: 0; }
+  .typed-filters dt { margin: 0; }
+  .typed-filters dt code { font-size: 15px; white-space: nowrap; }
+  .typed-filters dd { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.4; }
+  @media (max-width: 900px) { .typed-filters { grid-template-columns: 1fr; gap: 20px; } }
+  @media (max-width: 560px) { .typed-filters dl div { grid-template-columns: 1fr; gap: 4px; } }
 
 </style>
 </head>
@@ -338,7 +338,7 @@
       <li><span><b>What it will search for,</b> written the way you could type it yourself.</span></li>
       <li><span><b>Filters stay in view.</b> Each one is a chip under the search field. Its × takes it off.</span></li>
     </ol>
-    <div class="typed">
+    <div class="typed-filters">
       <div>
         <h3>Or type them</h3>
         <p>Filters go anywhere in the search field, next to the words you remember, and combine with each other. Amounts take h, d, w, m for months, or y, so <code>older:1m newer:3m</code> finds chats from one to three months ago.</p>
