@@ -318,25 +318,25 @@
 <section class="feature" id="filters" aria-labelledby="filters-title">
   <div class="wrap">
     <div class="feature-head">
-      <p class="eyebrow">Search options</p>
+      <p class="eyebrow">Search filters</p>
       <h2 class="big" id="filters-title">Remember roughly when it happened? Say so.</h2>
-      <p class="intro">Keep a search to chats last active in the past week, more than a month ago or between two days, to one project or folder, or to one part of the chats. Search options builds the search for you and writes it into the search field, so every filter stays in plain sight.</p>
+      <p class="intro">While you type a search, a bar under the search field narrows it in one click: which part of the chats, when they were last active, how closely your words must match, and the project. Each choice is written into the search field, so every filter stays in plain sight. More filters holds the folder, side chats and the full Search options form.</p>
     </div>
     <figure class="shot">
       <div class="frame">
-        <img src="shots/sessionrecall-filters.webp" width="1440" height="900" loading="lazy" alt="SessionRecall searching for AirTag in chats last active more than a month ago. Search options is open under the search field with AirTag in Words and Older than 1 month chosen under Last active. Behind it, a chip reading Older than 1 month sits under the search field, three Lock Anyway chats from a month ago are listed, and the open chat highlights AirTag in the agent's reply.">
-        <span class="pin" style="left:50.4%;top:4.6%">1</span>
-        <span class="pin" style="left:31.5%;top:35.8%">2</span>
-        <span class="pin" style="left:31.5%;top:61.3%">3</span>
-        <span class="pin" style="left:14.4%;top:13.9%">4</span>
+        <img src="shots/sessionrecall-filter-bar.webp" width="1440" height="863" loading="lazy" alt="SessionRecall searching ChatSearch chats for search AND ranking last active more than a week ago. Under the search field, the filter bar reads In Everything, then Older than 1 week, All words and ChatSearch, each of those three filled and with an × to remove it, then More filters. Eighteen ChatSearch chats are listed, and the open chat highlights search and ranking in a tool output.">
+        <span class="pin" style="left:4.3%;top:14.9%">1</span>
+        <span class="pin" style="left:11.9%;top:14.9%">2</span>
+        <span class="pin" style="left:20.4%;top:14.9%">3</span>
+        <span class="pin" style="left:35.7%;top:6.7%">4</span>
       </div>
-      <figcaption>Searching for AirTag in chats last active more than a month ago: 3 of 23 real chats from building Lock Anyway, SessionRecall and HDR Always On.</figcaption>
+      <figcaption>Searching for chats that mention both search and ranking, last active more than a week ago, in one project: 18 real chats from building SessionRecall.</figcaption>
     </figure>
     <ol class="legend">
-      <li><span><b>Search options.</b> The button in the search field, or ⌥⌘O.</span></li>
-      <li><span><b>When it happened.</b> The past day, week, month or year, older than one, three or six months or a year, or your own range.</span></li>
-      <li><span><b>What it will search for,</b> written the way you could type it yourself.</span></li>
-      <li><span><b>Filters stay in view.</b> Each one is a chip under the search field. Its × takes it off.</span></li>
+      <li><span><b>In.</b> Every part of the chats, or only your prompts, replies, tool calls or tool output, with how many chats match in each.</span></li>
+      <li><span><b>When.</b> The past day to the past year, older than one month to a year, or between two dates.</span></li>
+      <li><span><b>Match.</b> Any word, all words, or the exact phrase.</span></li>
+      <li><span><b>What it searches for,</b> written in the search field the way you could type it yourself.</span></li>
     </ol>
     <div class="typed-filters">
       <div>
@@ -350,6 +350,7 @@
         <div><dt><code>after:2026-10-01</code></dt><dd>Last active on that day or later</dd></div>
         <div><dt><code>repo:NAME</code></dt><dd>The project's name contains NAME</dd></div>
         <div><dt><code>path:VALUE</code></dt><dd>The working folder contains VALUE</dd></div>
+        <div><dt><code>word AND word</code></dt><dd>Every word, anywhere in the chat</dd></div>
         <div><dt><code>"exact phrase"</code></dt><dd>These words together, in this order</dd></div>
         <div><dt><code>#side</code></dt><dd>Codex side chats only</dd></div>
       </dl>
