@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## SessionRecall 1.5 - 2026-12-16
+
+- While you type a search, a filter bar under the search field narrows it in one click. In searches every part of the chats or only your prompts, replies, tool calls or tool output, with how many chats match in each. When keeps chats from the past day to the past year, older than one month to a year, or between two dates. Match asks for any word, all words or the exact phrase. Project keeps one of your twelve most recently active projects, and More filters holds the folder, side chats only and the full Search options form. Each menu writes its filter into the search field; a menu in use is filled and has an × to reset it. The bar replaces the row of counts and the filter chips under the search field.
+- All words: "network AND printer" finds chats where each word appears somewhere in the chat, in any part or the title, ranked as before. Until now AND needed both words in the same part, such as both in your prompts.
+- Opening Search options no longer stops the window for about two seconds on a Mac with thousands of chats; it opens in about a tenth of a second.
+
 ## SessionRecall 1.4.2 - 2026-12-14
 
 - Updated the Agent Sessions base to 8.0.1. Grok Build 2.x sessions appear in Sessions with their messages and tool activity, and search reads them. OpenCode transcripts and search keep assistant text that a reply stored both inline and in separate parts.

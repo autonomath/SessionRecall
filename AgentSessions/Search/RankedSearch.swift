@@ -215,6 +215,35 @@ enum SearchPreferences {
 }
 
 enum RankedSearch {
+    /// The words of "a AND b AND c" when that is the whole query: two or more plain words
+    /// joined only by AND. Anything else (OR, NOT, a phrase, a trailing *) is nil.
+    static func allWords(_ freeText: String) -> [String]? {
+        let tokens = freeText.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard tokens.count >= 3, tokens.count % 2 == 1 else { return nil }
+        var words: [String] = []
+        for (index, token) in tokens.enumerated() {
+            if index % 2 == 1 {
+                guard token == "AND" else { return nil }
+                continue
+            }
+            guard !["AND", "OR", "NOT", "NEAR"].contains(token),
+                  !token.contains(where: { "\"*():".contains($0) }),
+                  token.contains(where: { $0.isLetter || $0.isNumber }) else { return nil }
+            words.append(token)
+        }
+        return words
+    }
+
+    /// One index query per word. While typing, the last word also matches as the start of a word.
+    static func wordQueries(_ words: [String], prefix: Bool) -> [String] {
+        words.enumerated().map { index, word in
+            let quoted = "\"\(word)\""
+            let typing = prefix && index == words.count - 1 && word.count >= 3
+                && word.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+            return typing ? quoted + "*" : quoted
+        }
+    }
+
     /// Title scores for the parts of a ranked query, weighted like the index's BM25
     /// scores: a part counts more the fewer titles contain it.
     static func titleScores(titles: [(key: SearchCoordinator.SessionKey, title: String)],

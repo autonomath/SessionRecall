@@ -168,7 +168,7 @@ final class SessionProviderCatalogTests: XCTestCase {
         // scheduling another refresh — one that would run against the developer's real root,
         // after the IndexDB hook is already back. Releasing the indexer here leaves nothing to
         // answer it, instead of depending on this local going out of scope at the right moment.
-        var indexer: ClaudeSessionIndexer? = ClaudeSessionIndexer()
+        var indexer: ClaudeSessionIndexer? = sandboxedClaudeIndexer(sandbox)
         defer {
             indexer?.cancelInFlightWork()
             indexer = nil
@@ -228,9 +228,9 @@ final class SessionProviderCatalogTests: XCTestCase {
     /// future change that drops either convention shows up as a failure rather than as a trap
     /// in someone's cleanup run.
     func testProbeCleanupNotificationRefreshesTheSessionList() {
-        withSandboxedClaudeEnvironment { _ in
+        withSandboxedClaudeEnvironment { sandbox in
 
-        var indexer: ClaudeSessionIndexer? = ClaudeSessionIndexer()
+        var indexer: ClaudeSessionIndexer? = sandboxedClaudeIndexer(sandbox)
         defer {
             indexer?.cancelInFlightWork()
             indexer = nil
@@ -297,6 +297,17 @@ final class SessionProviderCatalogTests: XCTestCase {
         }
 
         body(sandbox)
+    }
+
+    /// An indexer that reads only the sandbox. The sessions-root override covers Claude Code,
+    /// but discovery also reads Claude Desktop's local-agent-mode-sessions under the home
+    /// folder, so on a Mac with Claude Desktop chats the refresh parsed every one of them:
+    /// 46 chats took 25 to 30 s and timed out the 30 s wait. A home folder inside the
+    /// sandbox keeps that lookup but finds nothing.
+    private func sandboxedClaudeIndexer(_ sandbox: URL) -> ClaudeSessionIndexer {
+        ClaudeSessionIndexer(discovery: ClaudeSessionDiscovery(
+            customRoot: sandbox.appendingPathComponent("sessions").path,
+            homeDirectory: sandbox))
     }
 
     /// `combineLatestArray` is the fold the pyramids collapse into (SPEC §3.4): it holds the

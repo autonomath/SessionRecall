@@ -237,3 +237,49 @@ extension SearchQueryTests {
     }
 }
 
+
+
+extension SearchQueryTests {
+    func testFilterBarEditsOnlyItsOwnFilterAndKeepsTheRest() {
+        let query = "network printer repo:\"Yap ADMIN\" older:2m #side"
+        XCTAssertEqual(SearchQueryEdit.words(in: query), ["network", "printer"])
+        XCTAssertEqual(SearchQueryEdit.match(of: query), .any)
+
+        let all = SearchQueryEdit.setting(.all, in: query)
+        XCTAssertEqual(all, "network AND printer repo:\"Yap ADMIN\" older:2m #side")
+        XCTAssertEqual(SearchQueryEdit.match(of: all), .all)
+        let exact = SearchQueryEdit.setting(.exact, in: all)
+        XCTAssertEqual(exact, "\"network printer\" repo:\"Yap ADMIN\" older:2m #side")
+        XCTAssertEqual(SearchQueryEdit.match(of: exact), .exact)
+        XCTAssertEqual(SearchQueryEdit.setting(.any, in: exact), query)
+
+        let week = SearchQueryForm.datePresets.first { $0.when == .inLast && $0.unit == .weeks }!
+        let dated = SearchQueryEdit.settingDate(week, in: "network after:2026-10-01 older:2m repo:Kode")
+        XCTAssertEqual(dated, "network repo:Kode newer:1w")
+        XCTAssertEqual(SearchQueryEdit.datePreset(of: dated), week)
+        XCTAssertEqual(SearchQueryEdit.settingDate(nil, in: dated), "network repo:Kode")
+
+        XCTAssertEqual(SearchQueryEdit.settingProject("Yap ADMIN", in: "network repo:Kode"), "network repo:\"Yap ADMIN\"")
+        XCTAssertEqual(SearchQueryEdit.settingProject(nil, in: "network repo: Kode older:1m"), "network older:1m")
+        XCTAssertEqual(SearchQueryEdit.settingSideChats(true, in: "network"), "network #side")
+        XCTAssertEqual(SearchQueryEdit.settingSideChats(false, in: "network #side"), "network")
+
+        // Operators the bar has no menu for stay as typed until a match mode is chosen.
+        XCTAssertEqual(SearchQueryEdit.match(of: "alpha OR beta"), .any)
+        XCTAssertEqual(SearchQueryEdit.setting(.all, in: "alpha OR beta"), "alpha AND beta")
+        XCTAssertEqual(SearchQueryEdit.setting(.all, in: "older:1m"), "older:1m")
+        XCTAssertEqual(SearchQueryEdit.setting(.all, in: "\"open quote"), "\"open quote")
+    }
+
+    func testAllWordsIsReadOnlyFromPlainWordsJoinedByAnd() {
+        XCTAssertEqual(RankedSearch.allWords("network AND printer"), ["network", "printer"])
+        XCTAssertEqual(RankedSearch.allWords("a AND b AND c"), ["a", "b", "c"])
+        XCTAssertNil(RankedSearch.allWords("network printer"))
+        XCTAssertNil(RankedSearch.allWords("network OR printer"))
+        XCTAssertNil(RankedSearch.allWords("network AND \"laser printer\""))
+        XCTAssertNil(RankedSearch.allWords("network and printer"))
+        XCTAssertEqual(RankedSearch.wordQueries(["network", "printer"], prefix: true), ["\"network\"", "\"printer\"*"])
+        XCTAssertEqual(RankedSearch.wordQueries(["network", "pr"], prefix: true), ["\"network\"", "\"pr\""])
+    }
+}
+

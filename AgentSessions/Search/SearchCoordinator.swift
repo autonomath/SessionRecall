@@ -534,8 +534,12 @@ final class SearchCoordinator: ObservableObject, @unchecked Sendable {
         // labelled as a tool call. Its text sits in the prompt index, hence the extra table.
         let tables = enabled.contains(.toolCall) && !enabled.contains(.user) ? enabled + [.user] : enabled
         let prefix = SearchPreferences.prefixWhileTyping
-        var indexQuery = SearchTextMatcher.rankedQuery(freeText, forIndex: true, prefix: prefix)
-        var parts = SearchTextMatcher.rankedQueryParts(freeText, prefix: prefix)
+        // "a AND b" asks for every word somewhere in the chat, in any of its parts. The words
+        // rank as plain words do, and chats missing one of them are dropped further down.
+        let allWords = RankedSearch.allWords(freeText)
+        let scoringText = allWords?.joined(separator: " ") ?? freeText
+        var indexQuery = SearchTextMatcher.rankedQuery(scoringText, forIndex: true, prefix: prefix)
+        var parts = SearchTextMatcher.rankedQueryParts(scoringText, prefix: prefix)
         // The last word is also looked up as a prefix while it is being typed. Counted in full it
         // weighed twice as much as any other word, so the prefix form is scored apart: it adds only
         // what it finds beyond the whole word, at half weight.
@@ -566,7 +570,7 @@ final class SearchCoordinator: ObservableObject, @unchecked Sendable {
             }
         } catch {
             // FTS5 rejected hand-written syntax such as a stray colon: search for the words as typed.
-            parts = freeText.split(whereSeparator: \.isWhitespace)
+            parts = scoringText.split(whereSeparator: \.isWhitespace)
                 .map { "\"\($0.replacingOccurrences(of: "\"", with: ""))\"" }
             indexQuery = parts.joined(separator: " OR ")
             passageQuery = indexQuery
@@ -648,6 +652,33 @@ final class SearchCoordinator: ObservableObject, @unchecked Sendable {
                 add(key, .title, .title, score, from: from)
             }
         }
+        if let allWords {
+            // Keep the chats where each word matched in some part, the title included, or in
+            // the chosen part when one is chosen. A folded sub-agent's words count for its parent.
+            let titles = candidates.map {
+                (key: SessionKey($0), title: titleOverrides[SessionKey($0)] ?? $0.customTitle ?? "")
+            }
+            var keep: Set<SessionKey>?
+            for word in RankedSearch.wordQueries(allWords, prefix: prefix) {
+                var has = Set<SessionKey>()
+                for match in (try? await db.searchFields(query: word, fields: tables, sources: sources)) ?? [] {
+                    guard let source = SessionSource(rawValue: match.source),
+                          let session = byKey[SessionKey(source: source, id: match.sessionID)],
+                          let key = owner(session) else { continue }
+                    let field: TranscriptField = match.field == .user && session.isSubagent ? .toolCall : match.field
+                    if enabled.contains(field), chosen == nil || chosen == field { has.insert(key) }
+                }
+                if enabled.contains(.title), chosen == nil || chosen == .title {
+                    for from in RankedSearch.titleScores(titles: titles, parts: [word]).keys {
+                        if let session = byKey[from], let key = owner(session) { has.insert(key) }
+                    }
+                }
+                keep = keep.map { $0.intersection(has) } ?? has
+            }
+            let kept = keep ?? []
+            scores = scores.filter { kept.contains($0.key) }
+            bestPassage = bestPassage.filter { kept.contains($0.key) }
+        }
         // A long Codex chat can be stored as several files, one per page. List it once, as
         // the page that matches best, scored by that page alone.
         var pagesByChat: [String: [SessionKey]] = [:]
@@ -697,7 +728,7 @@ final class SearchCoordinator: ObservableObject, @unchecked Sendable {
         }
         // Prompt and reply excerpts come straight from the index, from the session that matched:
         // its best passage, or the best part of the whole field while it has no passages.
-        let highlight = SearchTextMatcher.rankedQuery(freeText)
+        let highlight = SearchTextMatcher.rankedQuery(scoringText)
         for field in tables where field.storesText {
             let keys = ranked.prefix(Self.excerptLimit).filter { origin[$0]?.table == field }
             var whole: [SessionKey] = []
@@ -753,7 +784,8 @@ final class SearchCoordinator: ObservableObject, @unchecked Sendable {
         if !pending.isEmpty {
             let ids = (try? await db.searchSessionIDsFTS(sources: sources, model: nil, repoSubstr: nil,
                                                          pathSubstr: nil, dateFrom: nil, dateTo: nil,
-                                                         query: indexQuery, includeSystemProbes: true,
+                                                         query: allWords.map { RankedSearch.wordQueries($0, prefix: false).joined(separator: " AND ") } ?? indexQuery,
+                                                         includeSystemProbes: true,
                                                          limit: FeatureFlags.ftsSearchLimit,
                                                          eligibleSessionIDs: Set(pending.map(\.id)))) ?? []
             let rankedKeys = Set(ranked)
@@ -821,7 +853,10 @@ final class SearchCoordinator: ObservableObject, @unchecked Sendable {
             let liveQuery: SearchQuery? = {
                 guard let tokenizer = try? SearchTokenizer() else { return nil }
                 let usable = parts.filter { ((try? tokenizer.tokens($0)) ?? []).isEmpty == false }
-                return try? SearchQuery(usable.joined(separator: " OR "), tokenizer: tokenizer)
+                // Every word for "a AND b", any of the parts otherwise.
+                let text = allWords.map { RankedSearch.wordQueries($0, prefix: false).joined(separator: " AND ") }
+                    ?? usable.joined(separator: " OR ")
+                return try? SearchQuery(text, tokenizer: tokenizer)
             }()
             deepScanTask?.cancel()
             deepScanTask = Task.detached(priority: .utility) { [weak self] in

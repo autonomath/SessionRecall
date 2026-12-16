@@ -31950,23 +31950,6 @@
         }
       }
     },
-    "Change filters": {
-      "comment": "Tooltip of a filter chip under the search field; a click opens Search options.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Change filters"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "更改筛选条件"
-          }
-        }
-      }
-    },
     "Choose words or filters above.": {
       "comment": "Search options: shown in place of the query preview while the form is empty.",
       "localizations": {
@@ -31997,23 +31980,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "自定义…"
-          }
-        }
-      }
-    },
-    "Edit filters": {
-      "comment": "Button at the end of the filter chips under the search field; opens Search options.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Edit filters"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "编辑筛选条件"
           }
         }
       }
@@ -32575,6 +32541,227 @@
           "stringUnit": {
             "state": "translated",
             "value": "请按下快捷键…"
+          }
+        }
+      }
+    },
+    "All projects": {
+      "comment": "Filter bar: the project menu when no project is chosen.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All projects"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有项目"
+          }
+        }
+      }
+    },
+    "All words": {
+      "comment": "Filter bar match mode: every word must appear somewhere in the chat.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All words"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有词语"
+          }
+        }
+      }
+    },
+    "Any word": {
+      "comment": "Filter bar match mode: any of the words can match, chats with more of them rank higher.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Any word"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任意词语"
+          }
+        }
+      }
+    },
+    "Between two dates…": {
+      "comment": "Filter bar date menu: opens Search options to choose a first and last day.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Between two dates…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "介于两个日期之间…"
+          }
+        }
+      }
+    },
+    "Every word must appear": {
+      "comment": "Filter bar: explanation under All words in the match menu.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every word must appear"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每个词语都必须出现"
+          }
+        }
+      }
+    },
+    "Folder, side chats and every search option": {
+      "comment": "Filter bar: tooltip of the More filters menu.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder, side chats and every search option"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件夹、支线对话和全部搜索选项"
+          }
+        }
+      }
+    },
+    "Folder…": {
+      "comment": "Filter bar More filters menu: opens Search options to type part of the chat's working folder.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件夹…"
+          }
+        }
+      }
+    },
+    "How closely your words must match": {
+      "comment": "Filter bar: tooltip of the match menu (any word, all words, exact phrase).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How closely your words must match"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "词语需要匹配的严格程度"
+          }
+        }
+      }
+    },
+    "In": {
+      "comment": "Filter bar: shown before the part of the chats searched, as in In My prompts.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "范围"
+          }
+        }
+      }
+    },
+    "More filters": {
+      "comment": "Filter bar: menu with the folder filter, side chats and Search options.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More filters"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多筛选条件"
+          }
+        }
+      }
+    },
+    "More of your words rank higher": {
+      "comment": "Filter bar: explanation under Any word in the match menu.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More of your words rank higher"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含更多词语的排在前面"
+          }
+        }
+      }
+    },
+    "Show chats from one project": {
+      "comment": "Filter bar: tooltip of the project menu.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show chats from one project"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只显示一个项目的对话"
+          }
+        }
+      }
+    },
+    "When the chat was last active": {
+      "comment": "Filter bar: tooltip of the date menu.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When the chat was last active"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对话最后活动的时间"
           }
         }
       }

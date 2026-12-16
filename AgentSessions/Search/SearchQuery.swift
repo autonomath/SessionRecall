@@ -540,3 +540,135 @@ struct SearchFilterToken: Identifiable, Equatable, Sendable {
     }
 }
 
+
+
+/// Edits a search query for the filter bar under the search field. Each menu replaces only
+/// its own filter, keeps the others as typed and puts the words first. Text that cannot be
+/// read (an open quote) is returned unchanged.
+enum SearchQueryEdit {
+    enum Match: String, CaseIterable, Identifiable, Sendable {
+        /// Plain words: any can match, and more of them rank higher.
+        case any
+        /// word AND word: every word must appear somewhere in the chat.
+        case all
+        /// "words": these words together, in this order.
+        case exact
+        var id: String { rawValue }
+    }
+
+    private struct Split {
+        let lexemes: [SearchQuery.Lexeme]
+        let filters: [SearchFilterToken]
+        let free: [SearchQuery.Lexeme]
+        func raw(_ token: SearchFilterToken) -> String {
+            lexemes[token.id..<(token.id + token.wordCount)].map(\.raw).joined(separator: " ")
+        }
+    }
+
+    private static func split(_ query: String) -> Split? {
+        guard let lexemes = try? SearchQuery.lex(query) else { return nil }
+        let filters = SearchFilterToken.all(in: query)
+        var covered = Set<Int>()
+        for token in filters { covered.formUnion(token.id..<(token.id + token.wordCount)) }
+        return Split(lexemes: lexemes, filters: filters, free: lexemes.indices.filter { !covered.contains($0) }.map { lexemes[$0] })
+    }
+
+    private static func isOperator(_ lexeme: SearchQuery.Lexeme) -> Bool {
+        !lexeme.quoted && ["AND", "OR", "NOT"].contains(lexeme.value)
+    }
+
+    /// The words of a query without its filters, operators and quotes.
+    static func words(in query: String) -> [String] {
+        guard let parts = split(query) else { return [] }
+        return parts.free.filter { !isOperator($0) }
+            .flatMap { $0.value.split(whereSeparator: \.isWhitespace).map(String.init) }
+    }
+
+    static func match(of query: String) -> Match {
+        guard let parts = split(query) else { return .any }
+        let free = parts.free
+        if free.count == 1, free[0].quoted, free[0].raw.hasSuffix("\"") { return .exact }
+        if free.count >= 3, free.count % 2 == 1,
+           free.indices.allSatisfy({ $0 % 2 == 1 ? (!free[$0].quoted && free[$0].value == "AND") : !isOperator(free[$0]) }) {
+            return .all
+        }
+        return .any
+    }
+
+    static func setting(_ match: Match, in query: String) -> String {
+        guard let parts = split(query) else { return query }
+        let words = words(in: query)
+        guard !words.isEmpty else { return query }
+        let text: String
+        switch match {
+        case .any: text = words.joined(separator: " ")
+        case .all: text = words.joined(separator: " AND ")
+        case .exact: text = "\"" + words.joined(separator: " ").replacingOccurrences(of: "\"", with: "") + "\""
+        }
+        return ([text] + parts.filters.map(parts.raw)).joined(separator: " ")
+    }
+
+    /// Replaces every filter that `isReplaced` picks with `added` (or just removes them).
+    private static func replacing(in query: String, added: String?, where isReplaced: (SearchFilterToken.Value) -> Bool) -> String {
+        guard let parts = split(query) else { return query }
+        let free = parts.free.map(\.raw).joined(separator: " ")
+        let kept = parts.filters.filter { !isReplaced($0.value) }.map(parts.raw)
+        return ([free] + kept + [added].compactMap { $0 }).filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    static func isDate(_ value: SearchFilterToken.Value) -> Bool {
+        switch value {
+        case .olderThan, .inLast, .before, .since: return true
+        default: return false
+        }
+    }
+
+    static func token(for preset: SearchQueryForm.DatePreset) -> String {
+        (preset.when == .olderThan ? "older:" : "newer:") + "\(preset.amount)\(preset.unit.rawValue)"
+    }
+
+    static func settingDate(_ preset: SearchQueryForm.DatePreset?, in query: String) -> String {
+        replacing(in: query, added: preset.map(token(for:)), where: isDate)
+    }
+
+    static func settingProject(_ name: String?, in query: String) -> String {
+        let value = name?.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\"", with: "") ?? ""
+        let added = value.isEmpty ? nil : "repo:" + (value.contains(where: \.isWhitespace) ? "\"\(value)\"" : value)
+        return replacing(in: query, added: added) { if case .project = $0 { return true }; return false }
+    }
+
+    static func settingSideChats(_ on: Bool, in query: String) -> String {
+        replacing(in: query, added: on ? "#side" : nil) { $0 == .sideChats }
+    }
+
+    /// The date preset the query's one date filter matches, if it is one of the menu's.
+    static func datePreset(of query: String) -> SearchQueryForm.DatePreset? {
+        let dates = SearchFilterToken.all(in: query).filter { isDate($0.value) }
+        guard dates.count == 1 else { return nil }
+        switch dates[0].value {
+        case .olderThan(let amount, let unit):
+            return SearchQueryForm.datePresets.first { $0.when == .olderThan && $0.amount == amount && $0.unit == unit }
+        case .inLast(let amount, let unit):
+            return SearchQueryForm.datePresets.first { $0.when == .inLast && $0.amount == amount && $0.unit == unit }
+        default: return nil
+        }
+    }
+}
+
+/// Recent project names for the Project menus, newest first.
+enum RecentProjects {
+    /// Uses the name the Project column shows, which never reads a chat's events, walks the
+    /// chats newest first and stops at the limit, so only the most recent chats are named.
+    static func names(_ sessions: [Session], limit: Int = 12) -> [String] {
+        let dates = sessions.map { $0.endTime ?? $0.startTime ?? .distantPast }
+        var seen = Set<String>(), names: [String] = []
+        for index in sessions.indices.sorted(by: { dates[$0] > dates[$1] }) {
+            guard let name = sessions[index].rowRepoName?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !name.isEmpty, seen.insert(name.lowercased()).inserted else { continue }
+            names.append(name)
+            if names.count == limit { break }
+        }
+        return names
+    }
+}
+

@@ -997,27 +997,22 @@ struct UnifiedSessionsView: View {
             .background(Self.listPaneBackground)
             .overlay(alignment: .bottom) { paneHairline(.horizontal) }
 
-            let filterTokens = SearchFilterToken.all(in: unified.queryDraft)
-            if !filterTokens.isEmpty {
-                SearchFilterChipsBar(tokens: filterTokens,
-                                     remove: { removeSearchFilter($0) },
-                                     edit: { searchState.showOptions = true })
+            if !unified.queryDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                SearchFilterBar(search: searchCoordinator,
+                                query: unified.queryDraft.trimmingCharacters(in: .whitespacesAndNewlines),
+                                hasRows: !cachedRows.isEmpty,
+                                recentProjects: { RecentProjects.names(unified.allSessions) },
+                                setQuery: { setSearchQuery($0) },
+                                openOptions: { NotificationCenter.default.post(name: .openSearchOptionsFromMenu, object: nil) },
+                                openSettings: {
+                                    PreferencesWindowController.shared.show(indexer: codexIndexer,
+                                                                            updaterController: updaterController,
+                                                                            initialTab: .search)
+                                })
                     .background(Self.listPaneBackground)
                     .overlay(alignment: .bottom) { paneHairline(.horizontal) }
             }
 
-            if !unified.queryDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, searchCoordinator.isRanked {
-                SearchScopeBar(search: searchCoordinator,
-                               query: unified.queryDraft.trimmingCharacters(in: .whitespacesAndNewlines),
-                               hasRows: !cachedRows.isEmpty,
-                               openSettings: {
-                                   PreferencesWindowController.shared.show(indexer: codexIndexer,
-                                                                           updaterController: updaterController,
-                                                                           initialTab: .search)
-                               })
-                    .background(Self.listPaneBackground)
-                    .overlay(alignment: .bottom) { paneHairline(.horizontal) }
-            }
 
             OnboardingListTopSlot(
                 coordinator: onboardingCoordinator,
@@ -4268,9 +4263,8 @@ struct UnifiedSessionsView: View {
         runSessionSearch(deepScan: searchCoordinator.deepScanEnabled)
     }
 
-    /// Takes one filter out of the search, from the x on its chip, and searches again.
-    private func removeSearchFilter(_ token: SearchFilterToken) {
-        let query = SearchFilterToken.removing(token, from: unified.queryDraft)
+    /// Puts a new query in the search field, from the filter bar, and searches again.
+    private func setSearchQuery(_ query: String) {
         unified.queryDraft = query
         if searchState.query != query { searchState.query = query }
         searchState.replaceFieldText(query)
@@ -4282,6 +4276,7 @@ struct UnifiedSessionsView: View {
             runSessionSearch(deepScan: true)
         }
     }
+
 
     private func restartSearchForSideChatDatasetChangeIfNeeded() {
         let q = unified.queryDraft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -5124,84 +5119,6 @@ private struct SessionTitleCell: View, Equatable {
     }
 }
 
-/// Under the toolbar while searching: which part of the chats to search, how many chats match
-/// in each, and how many search cannot read yet. Below the toolbar, so the search row keeps its width.
-private struct SearchScopeBar: View {
-    @ObservedObject var search: SearchCoordinator
-    let query: String
-    let hasRows: Bool
-    let openSettings: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: LayoutTokens.xs) {
-            HStack(spacing: LayoutTokens.xs) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 2) {
-                        scope(nil, String(localized: "Everything", comment: "Search scope: every part of the chats."),
-                              count: search.matchCount)
-                        ForEach(SearchPreferences.fields) { field in
-                            scope(field, field.label, count: search.fieldCounts[field] ?? 0)
-                        }
-                    }
-                }
-                if search.unindexedCount > 0 {
-                    Button(action: openSettings) {
-                        Label(String(localized: "\(search.unindexedCount) not indexed yet",
-                                     comment: "Search scope bar: sessions search cannot fully read yet. Opens Settings, Search."),
-                              systemImage: "info.circle")
-                            .font(.system(size: 11))
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .fixedSize()
-                    .help(String(localized: "Search finds these sessions only by their first part until they are indexed. Open Settings to see index coverage.",
-                                 comment: "Tooltip for the not-indexed count in the search scope bar."))
-                }
-            }
-            if let field = search.field, !hasRows, !search.isRunning {
-                HStack(spacing: LayoutTokens.sm) {
-                    Text(String(localized: "No chat matches “\(query)” in \(field.label).",
-                                comment: "Search scope bar: nothing matches in the chosen part of the chats, e.g. in Title."))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                    if search.matchCount > 0 {
-                        Button(String(localized: "Search Everything (\(search.matchCount))",
-                                      comment: "Button: search every part of the chats instead; the number is how many chats match there.")) {
-                            search.field = nil
-                        }
-                        .controlSize(.small)
-                    }
-                }
-            }
-        }
-        .padding(.horizontal, LayoutTokens.sm)
-        .padding(.vertical, LayoutTokens.xs)
-    }
-
-    private func scope(_ field: TranscriptField?, _ label: String, count: Int) -> some View {
-        let isOn = search.field == field
-        return Button { search.field = field } label: {
-            HStack(spacing: LayoutTokens.xs) {
-                Text(label)
-                Text(count, format: .number)
-                    .monospacedDigit()
-                    .foregroundStyle(field.map(SessionTitleCell.fieldColor) ?? .secondary)
-            }
-            .font(.system(size: 12))
-            .padding(.horizontal, LayoutTokens.sm)
-            .padding(.vertical, 3)
-            .background(RoundedRectangle(cornerRadius: 6).fill(isOn ? Color.primary.opacity(0.1) : Color.clear))
-            .contentShape(Rectangle())
-            .opacity(count == 0 && !isOn ? 0.5 : 1)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
-        .help(field == nil
-              ? String(localized: "Search every part of the chats", comment: "Tooltip for the Everything search scope button.")
-              : String(localized: "Search only in \(label)", comment: "Tooltip for a search scope button, e.g. Search only in Tool output."))
-    }
-}
-
 private struct AntigravityPreviewRefreshButton: View {
     @ObservedObject var indexer: AntigravitySessionIndexer
     let sessionID: String
@@ -5477,18 +5394,7 @@ private struct SearchOptionsView: View {
     }
 
     private func presetLabel(_ preset: SearchQueryForm.DatePreset) -> Text {
-        switch preset.id {
-        case "inLast-1d": return Text("Past day", comment: "Search options date preset: last active in the past 24 hours.")
-        case "inLast-1w": return Text("Past week", comment: "Search options date preset: last active in the past 7 days.")
-        case "inLast-1m": return Text("Past month", comment: "Search options date preset: last active in the past month.")
-        case "inLast-3m": return Text("Past 3 months", comment: "Search options date preset: last active in the past 3 months.")
-        case "inLast-1y": return Text("Past year", comment: "Search options date preset: last active in the past year.")
-        case "olderThan-1m": return Text("Older than 1 month", comment: "Search options date preset: last active more than a month ago.")
-        case "olderThan-3m": return Text("Older than 3 months", comment: "Search options date preset: last active more than 3 months ago.")
-        case "olderThan-6m": return Text("Older than 6 months", comment: "Search options date preset: last active more than 6 months ago.")
-        case "olderThan-1y": return Text("Older than 1 year", comment: "Search options date preset: last active more than a year ago.")
-        default: return Text(verbatim: preset.id)
-        }
+        Text(verbatim: SearchFilterLabel.presetName(preset))
     }
 
     private func unitLabel(_ unit: SearchQuery.DurationUnit) -> Text {
@@ -5624,68 +5530,8 @@ private struct ChipFlowLayout: Layout {
     }
 }
 
-/// Under the search field while it holds filters: one chip per filter, each with a button
-/// that removes it. A click on a chip opens Search options.
-private struct SearchFilterChipsBar: View {
-    let tokens: [SearchFilterToken]
-    let remove: (SearchFilterToken) -> Void
-    let edit: () -> Void
-
-    var body: some View {
-        HStack(spacing: 6) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(tokens) { token in chip(token) }
-                }
-                .padding(.vertical, 1)
-            }
-            Button(action: edit) {
-                Label {
-                    Text("Edit filters", comment: "Button at the end of the filter chips under the search field; opens Search options.")
-                } icon: {
-                    Image(systemName: "slider.horizontal.3")
-                }
-                .font(.system(size: 11))
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .fixedSize()
-        }
-        .padding(.horizontal, LayoutTokens.sm)
-        .padding(.vertical, LayoutTokens.xs)
-    }
-
-    private func chip(_ token: SearchFilterToken) -> some View {
-        let (symbol, label) = Self.describe(token.value)
-        return HStack(spacing: 5) {
-            Button(action: edit) {
-                HStack(spacing: 4) {
-                    Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
-                    Text(verbatim: label).lineLimit(1)
-                }
-            }
-            .buttonStyle(.plain)
-            .help(String(localized: "Change filters", comment: "Tooltip of a filter chip under the search field; a click opens Search options."))
-            Button { remove(token) } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 7, weight: .bold))
-                    .frame(width: 14, height: 14)
-                    .background(Circle().fill(Color.accentColor.opacity(0.2)))
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .help(String(localized: "Remove this filter", comment: "Tooltip of the x on a filter chip under the search field."))
-            .accessibilityLabel(Text("Remove \(label)", comment: "Accessibility label of the x on a filter chip, e.g. Remove Older than 2 months."))
-        }
-        .font(.system(size: 12, weight: .medium))
-        .foregroundStyle(Color.accentColor)
-        .padding(.leading, 9)
-        .padding(.trailing, 4)
-        .padding(.vertical, 3)
-        .background(Capsule().fill(Color.accentColor.opacity(0.12)))
-        .overlay(Capsule().stroke(Color.accentColor.opacity(0.35)))
-    }
-
+/// Labels for search filters, shared by the filter bar and Search options.
+enum SearchFilterLabel {
     static func describe(_ value: SearchFilterToken.Value) -> (symbol: String, label: String) {
         switch value {
         case .olderThan(let amount, let unit):
@@ -5727,6 +5573,334 @@ private struct SearchFilterChipsBar: View {
         formatter.unitsStyle = .full
         formatter.allowedUnits = allowed
         return formatter.string(from: components) ?? "\(amount)\(unit.rawValue)"
+    }
+
+    static func presetName(_ preset: SearchQueryForm.DatePreset) -> String {
+        switch preset.id {
+        case "inLast-1d": return String(localized: "Past day", comment: "Search options date preset: last active in the past 24 hours.")
+        case "inLast-1w": return String(localized: "Past week", comment: "Search options date preset: last active in the past 7 days.")
+        case "inLast-1m": return String(localized: "Past month", comment: "Search options date preset: last active in the past month.")
+        case "inLast-3m": return String(localized: "Past 3 months", comment: "Search options date preset: last active in the past 3 months.")
+        case "inLast-1y": return String(localized: "Past year", comment: "Search options date preset: last active in the past year.")
+        case "olderThan-1m": return String(localized: "Older than 1 month", comment: "Search options date preset: last active more than a month ago.")
+        case "olderThan-3m": return String(localized: "Older than 3 months", comment: "Search options date preset: last active more than 3 months ago.")
+        case "olderThan-6m": return String(localized: "Older than 6 months", comment: "Search options date preset: last active more than 6 months ago.")
+        case "olderThan-1y": return String(localized: "Older than 1 year", comment: "Search options date preset: last active more than a year ago.")
+        default: return preset.id
+        }
+    }
+
+    static var anyTime: String { String(localized: "Any time", comment: "Search options date filter: no date limit.") }
+
+    /// What the date menu shows: a preset's name, a day range, or the filters as typed.
+    static func dates(_ tokens: [SearchFilterToken], query: String) -> String {
+        let dates = tokens.filter { SearchQueryEdit.isDate($0.value) }
+        if dates.isEmpty { return anyTime }
+        if let preset = SearchQueryEdit.datePreset(of: query) { return presetName(preset) }
+        var since: Date?, before: Date?
+        for token in dates {
+            if case .since(let day) = token.value { since = day }
+            if case .before(let day) = token.value { before = day }
+        }
+        if dates.count == 2, let since, let before,
+           let last = Calendar.current.date(byAdding: .day, value: -1, to: before), last >= since {
+            return since.formatted(.dateTime.month(.abbreviated).day()) + " – "
+                + last.formatted(date: .abbreviated, time: .omitted)
+        }
+        return dates.map { describe($0.value).label }.joined(separator: ", ")
+    }
+
+    static func match(_ match: SearchQueryEdit.Match) -> String {
+        switch match {
+        case .any: return String(localized: "Any word", comment: "Filter bar match mode: any of the words can match, chats with more of them rank higher.")
+        case .all: return String(localized: "All words", comment: "Filter bar match mode: every word must appear somewhere in the chat.")
+        case .exact: return String(localized: "Exact phrase", comment: "Search options: label of the field for words that must appear together in this order.")
+        }
+    }
+
+    static func matchHint(_ match: SearchQueryEdit.Match) -> String {
+        switch match {
+        case .any: return String(localized: "More of your words rank higher", comment: "Filter bar: explanation under Any word in the match menu.")
+        case .all: return String(localized: "Every word must appear", comment: "Filter bar: explanation under All words in the match menu.")
+        case .exact: return String(localized: "These words in this order", comment: "Search options: placeholder of the Exact phrase field.")
+        }
+    }
+}
+
+/// One menu of the filter bar: a capsule showing the current choice, filled while it narrows
+/// the search, with an x that resets it.
+private struct FilterPill<Items: View>: View {
+    let symbol: String
+    var prefix: String? = nil
+    let value: String
+    let isOn: Bool
+    let help: String
+    var clear: (() -> Void)? = nil
+    @ViewBuilder let items: () -> Items
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Menu { items() } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: symbol)
+                        .font(.system(size: 10, weight: .semibold))
+                    if let prefix {
+                        Text(verbatim: prefix).opacity(0.65)
+                    }
+                    Text(verbatim: value).lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 7, weight: .bold))
+                        .opacity(0.6)
+                }
+                .font(.system(size: 12))
+                .foregroundStyle(isOn ? Color.accentColor : Color.primary)
+                .contentShape(Rectangle())
+                // One control for VoiceOver, read as "In Everything", instead of the icon,
+                // words and arrow as four separate menu buttons.
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: prefix.map { "\($0) \(value)" } ?? value))
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            if isOn, let clear {
+                Button(action: clear) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 7, weight: .bold))
+                        .frame(width: 14, height: 14)
+                        .background(Circle().fill(Color.accentColor.opacity(0.2)))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.accentColor)
+                .help(String(localized: "Remove this filter", comment: "Tooltip of the x on a filter chip under the search field."))
+                .accessibilityLabel(Text("Remove \(value)", comment: "Accessibility label of the x on a filter chip, e.g. Remove Older than 2 months."))
+            }
+        }
+        .padding(.leading, 9)
+        .padding(.trailing, isOn && clear != nil ? 4 : 9)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(isOn ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.05)))
+        .overlay(Capsule().stroke(isOn ? Color.accentColor.opacity(0.35) : Color.primary.opacity(0.1)))
+        .help(help)
+    }
+}
+
+/// Under the search field while a search is typed: which part of the chats to search (with how
+/// many chats match in each), when they were last active, how closely the words must match, and
+/// the project. Each menu writes its filter into the search field, so the field always says what
+/// is searched. Folder and side-chat filters show as chips after the menus.
+private struct SearchFilterBar: View {
+    @ObservedObject var search: SearchCoordinator
+    let query: String
+    let hasRows: Bool
+    let recentProjects: () -> [String]
+    let setQuery: (String) -> Void
+    let openOptions: () -> Void
+    let openSettings: () -> Void
+    @State private var projects: [String] = []
+
+    var body: some View {
+        let tokens = SearchFilterToken.all(in: query)
+        VStack(alignment: .leading, spacing: LayoutTokens.xs) {
+            HStack(spacing: LayoutTokens.xs) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        if search.isRanked { inPill }
+                        whenPill(tokens)
+                        matchPill
+                        projectPill(tokens)
+                        morePill(tokens)
+                        ForEach(tokens.filter { Self.isChip($0.value) }) { token in chip(token) }
+                    }
+                    .padding(.vertical, 1)
+                }
+                if search.unindexedCount > 0 {
+                    Button(action: openSettings) {
+                        Label(String(localized: "\(search.unindexedCount) not indexed yet",
+                                     comment: "Search scope bar: sessions search cannot fully read yet. Opens Settings, Search."),
+                              systemImage: "info.circle")
+                            .font(.system(size: 11))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+                    .help(String(localized: "Search finds these sessions only by their first part until they are indexed. Open Settings to see index coverage.",
+                                 comment: "Tooltip for the not-indexed count in the search scope bar."))
+                }
+            }
+            if let field = search.field, search.isRanked, !hasRows, !search.isRunning {
+                HStack(spacing: LayoutTokens.sm) {
+                    Text(String(localized: "No chat matches “\(query)” in \(field.label).",
+                                comment: "Search scope bar: nothing matches in the chosen part of the chats, e.g. in Title."))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                    if search.matchCount > 0 {
+                        Button(String(localized: "Search Everything (\(search.matchCount))",
+                                      comment: "Button: search every part of the chats instead; the number is how many chats match there.")) {
+                            search.field = nil
+                        }
+                        .controlSize(.small)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, LayoutTokens.sm)
+        .padding(.vertical, LayoutTokens.xs)
+        .onAppear { projects = recentProjects() }
+    }
+
+    private static func isChip(_ value: SearchFilterToken.Value) -> Bool {
+        switch value {
+        case .folder, .sideChats: return true
+        default: return false
+        }
+    }
+
+    /// A menu item with a check mark when chosen.
+    private func choice(_ label: String, isOn: Bool, _ action: @escaping () -> Void) -> some View {
+        Toggle(isOn: Binding(get: { isOn }, set: { _ in action() })) { Text(verbatim: label) }
+    }
+
+    private var everything: String {
+        String(localized: "Everything", comment: "Option in the Search in menu: search titles, prompts, replies, tool calls and tool output together.")
+    }
+
+    private var inPill: some View {
+        let field = search.field
+        return FilterPill(symbol: "text.magnifyingglass",
+                          prefix: String(localized: "In", comment: "Filter bar: shown before the part of the chats searched, as in In My prompts."),
+                          value: field?.label ?? everything,
+                          isOn: field != nil,
+                          help: field.map { String(localized: "Search only in \($0.label)", comment: "Tooltip for a search scope button, e.g. Search only in Tool output.") }
+                              ?? String(localized: "Search every part of the chats", comment: "Tooltip for the Everything search scope button."),
+                          clear: { search.field = nil }) {
+            choice(everything + "  " + search.matchCount.formatted(), isOn: field == nil) { search.field = nil }
+            Divider()
+            ForEach(SearchPreferences.fields) { option in
+                choice(option.label + "  " + (search.fieldCounts[option] ?? 0).formatted(), isOn: field == option) {
+                    search.field = option
+                }
+            }
+        }
+    }
+
+    private func whenPill(_ tokens: [SearchFilterToken]) -> some View {
+        let hasDate = tokens.contains { SearchQueryEdit.isDate($0.value) }
+        let preset = SearchQueryEdit.datePreset(of: query)
+        return FilterPill(symbol: "calendar",
+                          value: SearchFilterLabel.dates(tokens, query: query),
+                          isOn: hasDate,
+                          help: String(localized: "When the chat was last active", comment: "Filter bar: tooltip of the date menu."),
+                          clear: { setQuery(SearchQueryEdit.settingDate(nil, in: query)) }) {
+            choice(SearchFilterLabel.anyTime, isOn: !hasDate) { setQuery(SearchQueryEdit.settingDate(nil, in: query)) }
+            Divider()
+            ForEach(SearchQueryForm.datePresets.filter { $0.when == .inLast }) { option in
+                choice(SearchFilterLabel.presetName(option), isOn: preset == option) { setQuery(SearchQueryEdit.settingDate(option, in: query)) }
+            }
+            Divider()
+            ForEach(SearchQueryForm.datePresets.filter { $0.when == .olderThan }) { option in
+                choice(SearchFilterLabel.presetName(option), isOn: preset == option) { setQuery(SearchQueryEdit.settingDate(option, in: query)) }
+            }
+            Divider()
+            Button(action: openOptions) {
+                Text("Between two dates…", comment: "Filter bar date menu: opens Search options to choose a first and last day.")
+            }
+        }
+    }
+
+    private var matchPill: some View {
+        let match = SearchQueryEdit.match(of: query)
+        let hasWords = !SearchQueryEdit.words(in: query).isEmpty
+        return FilterPill(symbol: "textformat.abc",
+                          value: SearchFilterLabel.match(match),
+                          isOn: match != .any,
+                          help: String(localized: "How closely your words must match", comment: "Filter bar: tooltip of the match menu (any word, all words, exact phrase)."),
+                          clear: { setQuery(SearchQueryEdit.setting(.any, in: query)) }) {
+            ForEach(SearchQueryEdit.Match.allCases) { option in
+                Toggle(isOn: Binding(get: { match == option }, set: { _ in setQuery(SearchQueryEdit.setting(option, in: query)) })) {
+                    Text(verbatim: SearchFilterLabel.match(option))
+                    Text(verbatim: SearchFilterLabel.matchHint(option))
+                }
+            }
+        }
+        .disabled(!hasWords)
+    }
+
+    private func projectPill(_ tokens: [SearchFilterToken]) -> some View {
+        let current = tokens.compactMap { token -> String? in
+            if case .project(let name) = token.value { return name }
+            return nil
+        }.last
+        let listed = projects.contains { $0.caseInsensitiveCompare(current ?? "") == .orderedSame }
+        return FilterPill(symbol: "square.stack.3d.up",
+                          value: current ?? String(localized: "All projects", comment: "Filter bar: the project menu when no project is chosen."),
+                          isOn: current != nil,
+                          help: String(localized: "Show chats from one project", comment: "Filter bar: tooltip of the project menu."),
+                          clear: { setQuery(SearchQueryEdit.settingProject(nil, in: query)) }) {
+            choice(String(localized: "All projects", comment: "Filter bar: the project menu when no project is chosen."), isOn: current == nil) {
+                setQuery(SearchQueryEdit.settingProject(nil, in: query))
+            }
+            if let current, !listed {
+                choice(current, isOn: true) {}
+            }
+            if !projects.isEmpty { Divider() }
+            ForEach(projects, id: \.self) { name in
+                choice(name, isOn: current?.caseInsensitiveCompare(name) == .orderedSame) {
+                    setQuery(SearchQueryEdit.settingProject(name, in: query))
+                }
+            }
+        }
+    }
+
+    private func morePill(_ tokens: [SearchFilterToken]) -> some View {
+        let side = tokens.contains { $0.value == .sideChats }
+        return FilterPill(symbol: "ellipsis.circle",
+                          value: String(localized: "More filters", comment: "Filter bar: menu with the folder filter, side chats and Search options."),
+                          isOn: false,
+                          help: String(localized: "Folder, side chats and every search option", comment: "Filter bar: tooltip of the More filters menu.")) {
+            Button(action: openOptions) {
+                Text("Folder…", comment: "Filter bar More filters menu: opens Search options to type part of the chat's working folder.")
+            }
+            Toggle(isOn: Binding(get: { side }, set: { setQuery(SearchQueryEdit.settingSideChats($0, in: query)) })) {
+                Text("Side chats only", comment: "Search options: checkbox that limits the search to side chats.")
+            }
+            Divider()
+            Button(action: openOptions) {
+                Text("Search Options…", comment: "Search menu command: open the Search options form (words, dates, project, folder) under the session search field.")
+            }
+        }
+    }
+
+    private func chip(_ token: SearchFilterToken) -> some View {
+        let (symbol, label) = SearchFilterLabel.describe(token.value)
+        return HStack(spacing: 5) {
+            Button(action: openOptions) {
+                HStack(spacing: 4) {
+                    Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
+                    Text(verbatim: label).lineLimit(1)
+                }
+            }
+            .buttonStyle(.plain)
+            Button { setQuery(SearchFilterToken.removing(token, from: query)) } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 7, weight: .bold))
+                    .frame(width: 14, height: 14)
+                    .background(Circle().fill(Color.accentColor.opacity(0.2)))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .help(String(localized: "Remove this filter", comment: "Tooltip of the x on a filter chip under the search field."))
+            .accessibilityLabel(Text("Remove \(label)", comment: "Accessibility label of the x on a filter chip, e.g. Remove Older than 2 months."))
+        }
+        .font(.system(size: 12))
+        .foregroundStyle(Color.accentColor)
+        .padding(.leading, 9)
+        .padding(.trailing, 4)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(Color.accentColor.opacity(0.12)))
+        .overlay(Capsule().stroke(Color.accentColor.opacity(0.35)))
     }
 }
 
@@ -5962,6 +6136,10 @@ private struct UnifiedSearchFiltersView: View {
     @State private var focusRequestToken: Int = 0
     /// Bumped when the field's text is replaced from outside it; see ToolbarSearchTextField.
     @State private var fieldReplaceToken: Int = 0
+    /// Search options is open. Kept here, so opening it does not redraw the whole window.
+    @State private var showSearchOptions = false
+    /// Recent project names for the Project menu, worked out when Search options opens.
+    @State private var optionProjects: [String] = []
     /// What the field shows. Letters stay here until typing pauses, so a keystroke redraws
     /// this view only; the list, the transcript and the search see the text when it is handed on.
     @State private var fieldText: String = ""
@@ -5994,7 +6172,7 @@ private struct UnifiedSearchFiltersView: View {
     private var searchOptionsButton: some View {
         // Filled while the field holds a filter (a date, repo:, path: or #side).
         let isOn = !SearchFilterToken.all(in: fieldText).isEmpty
-        return Button { searchState.showOptions.toggle() } label: {
+        return Button { toggleSearchOptions() } label: {
             Image(systemName: isOn ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                 .font(.system(size: 12, weight: .semibold))
                 .frame(minWidth: 20, minHeight: 20)
@@ -6008,33 +6186,28 @@ private struct UnifiedSearchFiltersView: View {
         .help(String(localized: "Search options: words, dates, project and folder",
                      comment: "Tooltip for the button in the session search field that opens the Search options form."))
         .accessibilityLabel(Text("Search options", comment: "Accessibility label of the button that opens the Search options form, and the form's title."))
-        .popover(isPresented: $searchState.showOptions, arrowEdge: .bottom) {
+        .popover(isPresented: $showSearchOptions, arrowEdge: .bottom) {
             SearchOptionsView(form: SearchQueryForm(query: fieldText),
                               field: search.field,
-                              projects: Self.recentProjects(unified.allSessions),
+                              projects: optionProjects,
                               apply: { query, field in applySearchOptions(query: query, field: field) },
-                              cancel: { searchState.showOptions = false })
+                              cancel: { showSearchOptions = false })
         }
         .onReceive(NotificationCenter.default.publisher(for: .openSearchOptionsFromMenu)) { _ in
-            searchState.showOptions = true
+            if !showSearchOptions { toggleSearchOptions() }
         }
     }
 
-    /// Project names for the Project menu, most recently active first.
-    static func recentProjects(_ sessions: [Session], limit: Int = 12) -> [String] {
-        var latest: [String: (name: String, date: Date)] = [:]
-        for session in sessions {
-            guard let name = session.repoName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { continue }
-            let date = session.endTime ?? session.startTime ?? .distantPast
-            let key = name.lowercased()
-            if date > (latest[key]?.date ?? .distantPast) { latest[key] = (name, date) }
-        }
-        return latest.values.sorted { $0.date > $1.date }.prefix(limit).map(\.name)
+    /// Opens or closes Search options. The open state lives in this view, so opening the form
+    /// redraws the search row only, and the project list is worked out once per opening.
+    private func toggleSearchOptions() {
+        if !showSearchOptions { optionProjects = RecentProjects.names(unified.allSessions) }
+        showSearchOptions.toggle()
     }
 
     /// Puts the form's query in the field and searches at once, as Return does.
     private func applySearchOptions(query: String, field: TranscriptField?) {
-        searchState.showOptions = false
+        showSearchOptions = false
         fieldText = query
         fieldReplaceToken &+= 1
         if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

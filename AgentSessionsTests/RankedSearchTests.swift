@@ -548,3 +548,30 @@ final class RankedSearchTests: XCTestCase {
         XCTAssertEqual(misses, 0, report.joined(separator: "\n"))
     }
 }
+
+
+extension RankedSearchTests {
+    func testAllWordsNeedsEveryWordSomewhereInTheChatAndPhraseNeedsThemTogether() async throws {
+        let (db, cleanup) = try makeDB()
+        defer { cleanup() }
+        let split = session("split", title: "Network setup")
+        let together = session("together"), one = session("one")
+        try await db.begin()
+        try await index(db, split, [.toolOutput: "printer queue is empty"])
+        try await index(db, together, [.user: "the network printer is offline"])
+        try await index(db, one, [.assistant: "the network is down"])
+        try await db.commit()
+        let all = [split, together, one]
+
+        let any = try await search("network printer", in: all, db: db)
+        XCTAssertEqual(Set(any.results.map(\.id)), ["split", "together", "one"])
+        let every = try await search("network AND printer", in: all, db: db)
+        XCTAssertEqual(Set(every.results.map(\.id)), ["split", "together"],
+                       "one word in the title and the other in tool output is enough")
+        let phrase = try await search("\"network printer\"", in: all, db: db)
+        XCTAssertEqual(phrase.results.map(\.id), ["together"])
+        let prompts = try await search("network AND printer", in: all, db: db, field: .user)
+        XCTAssertEqual(prompts.results.map(\.id), ["together"])
+    }
+}
+
