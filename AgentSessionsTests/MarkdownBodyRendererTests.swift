@@ -348,36 +348,55 @@ final class MarkdownBodyRendererTests: XCTestCase {
         XCTAssertNotNil(bg, "cross-block selection highlight must be visible while the coordinator drives")
     }
 
-    // MARK: Task 15 — GFM tables (NSTextTable), cells unmappable → pill
+    // MARK: Task 15 — GFM tables (NSTextTable); cell matches map by occurrence
 
-    func testTableCellsRenderedAndUnmappable() {
+    func testTableCellsRenderAndMapToTheirCell() {
         let md = "| a | b |\n|---|---|\n| 1 | 2 |"
         let b = MarkdownBodyRenderer.render(md, baseFont: font, isDark: true)
-        let s = b.attributed.string
-        // All four cell texts must render (present + copyable).
-        XCTAssertTrue(s.contains("a"), "header cell 'a' must render, got: \(s.debugDescription)")
-        XCTAssertTrue(s.contains("b"), "header cell 'b' must render")
-        XCTAssertTrue(s.contains("1"), "body cell '1' must render")
-        XCTAssertTrue(s.contains("2"), "body cell '2' must render")
-        // A find match inside a table cell is unmappable → renderedRange nil
-        // (the header pill/count is the fallback, no in-cell paint).
-        let cellSrc = (md as NSString).range(of: "1")
-        XCTAssertNil(b.renderedRange(forSourceRange: cellSrc),
-                     "a match inside a table cell must be unmappable (nil → pill)")
+        let s = b.attributed.string as NSString
+        // All four cell texts render (present + copyable), and a find match in any cell maps to
+        // that cell's rendered text, so it is painted and a jump can scroll to it.
+        for needle in ["a", "b", "1", "2"] {
+            let mapped = b.renderedRange(forSourceRange: (md as NSString).range(of: needle))
+            XCTAssertEqual(mapped.map { s.substring(with: $0) }, needle, "cell '\(needle)' must map to its rendered cell")
+        }
         XCTAssertFalse(b.unmappableSourceRanges.isEmpty,
-                       "table cells must register at least one unmappable source range")
+                       "the table's cell text still has no per-character source map")
     }
 
-    func testTableEveryCellMatchIsUnmappable() {
-        // Not just the "1" cell — every cell's source text must fall inside the
-        // unmappable table span so no table match ever tries to paint.
-        let md = "| a | b |\n|---|---|\n| 1 | 2 |"
+    func testTableRepeatedWordMapsToTheSameOccurrence() {
+        // The same word in two cells: each source occurrence maps to its own cell.
+        let md = "| Item | Who |\n|---|---|\n| Fiscal year | Tallybook |\n| Providers | Ledgerline, Tallybook CPA |"
         let b = MarkdownBodyRenderer.render(md, baseFont: font, isDark: true)
-        for needle in ["a", "b", "1", "2"] {
-            let r = (md as NSString).range(of: needle)
-            XCTAssertNil(b.renderedRange(forSourceRange: r),
-                         "cell '\(needle)' match must be unmappable (nil → pill)")
-        }
+        let s = b.attributed.string as NSString
+        let source = md as NSString
+        let first = source.range(of: "Tallybook")
+        let second = source.range(of: "Tallybook", range: NSRange(location: NSMaxRange(first), length: source.length - NSMaxRange(first)))
+        let renderedFirst = s.range(of: "Tallybook")
+        let renderedSecond = s.range(of: "Tallybook", range: NSRange(location: NSMaxRange(renderedFirst), length: s.length - NSMaxRange(renderedFirst)))
+        XCTAssertEqual(b.renderedRange(forSourceRange: first), renderedFirst)
+        XCTAssertEqual(b.renderedRange(forSourceRange: second), renderedSecond)
+    }
+
+    func testTableWordAlsoInALinkAddressIsNotMapped() {
+        // The word sits in a link's text, its hidden address and a later cell: the table's source
+        // holds three occurrences, the rendered cells two, so none maps (no paint in the wrong cell).
+        let md = "| Firm | Note |\n|---|---|\n| [Tallybook](https://tallybook.example) | Tallybook CPA |"
+        let b = MarkdownBodyRenderer.render(md, baseFont: font, isDark: true)
+        let source = md as NSString
+        let first = source.range(of: "Tallybook")
+        let last = source.range(of: "Tallybook", options: .backwards)
+        XCTAssertNil(b.renderedRange(forSourceRange: first))
+        XCTAssertNil(b.renderedRange(forSourceRange: last))
+    }
+
+    func testTableLinkTextMapsWhenItsAddressIsOutsideTheCells() {
+        // A link in the last cell: its address is past the cells' text, so the word occurs once in
+        // the table's source and once in the rendered cells, and maps.
+        let md = "| Firm |\n|---|\n| [Tallybook](https://tallybook.example) |"
+        let b = MarkdownBodyRenderer.render(md, baseFont: font, isDark: true)
+        let mapped = b.renderedRange(forSourceRange: (md as NSString).range(of: "Tallybook"))
+        XCTAssertEqual(mapped.map { (b.attributed.string as NSString).substring(with: $0) }, "Tallybook")
     }
 
     func testTableHeaderCellsAreBold() {

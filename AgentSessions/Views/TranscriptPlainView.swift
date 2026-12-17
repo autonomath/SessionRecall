@@ -2231,6 +2231,7 @@ struct UnifiedTranscriptView<Indexer: SessionIndexerProtocol>: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .frame(minWidth: 80, idealWidth: 180, maxWidth: 360, alignment: .leading)
+                    .help("Unified Search matches (⌥⌘F, ⌘G, ⇧⌘G)")
 
                 Divider().frame(height: 16)
 
@@ -2245,6 +2246,7 @@ struct UnifiedTranscriptView<Indexer: SessionIndexerProtocol>: View {
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
                     .foregroundStyle(isUnifiedNavigationDisabled ? .red : .secondary)
                     .frame(minWidth: 44, alignment: .center)
+                    .help("Unified Search matches (⌥⌘F, ⌘G, ⇧⌘G)")
 
                 Button(action: { performUnifiedFind(resetIndex: false, direction: 1, shouldJump: true) }) {
                     Image(systemName: "chevron.right")
@@ -2270,7 +2272,8 @@ struct UnifiedTranscriptView<Indexer: SessionIndexerProtocol>: View {
                 Capsule(style: .continuous)
                     .stroke(Color.accentColor.opacity(0.22), lineWidth: 1)
             )
-            .help("Unified Search matches (⌥⌘F, ⌘G, ⇧⌘G)")
+            // The query and the count carry the pill's help; on the whole pill it replaced the
+            // Previous, Next and Clear buttons' own tooltips.
     }
 
     private func beginRenderGeneration() -> Int {

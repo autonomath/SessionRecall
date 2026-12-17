@@ -26,6 +26,13 @@ enum ToolRowMetrics {
     static let bodyBottomInset: CGFloat = CardMetrics.bodyBottomInset
     /// Below this body width (before the first layout) no L2 render starts.
     static let minimumRenderWidth: CGFloat = 80
+    /// An L2 body up to this many UTF-16 units is laid out whole on the main thread when it
+    /// shows (about 40 ms at the limit), so its text draws exactly where the off-main measurement
+    /// and a Find jump put it. A longer one (a Show-all body can hold 20,000 lines) lays out only
+    /// what scrolls into view, and TextKit places the text after a part it has not laid out at
+    /// an estimated height: short estimates drew the end of the body hundreds of points too high,
+    /// leaving an empty band at the bottom of the card where a Find jump scrolled to its match.
+    static let wholeLayoutBodyLimit = 200_000
 
     /// An invocation card: one line per action, then the L2 body when it is shown, padded at
     /// the edges that do not join a neighbour.
@@ -844,8 +851,9 @@ final class ToolInvocationCellView: ToolCardCellView {
         // Fold controls read as links without an underline (mockup `.fold a`); file links from
         // linkify set their own underline.
         bodyText.linkTextAttributes = [.foregroundColor: NSColor.linkColor, .cursor: NSCursor.pointingHand]
-        // Show all can hold 20,000 lines: lay out only what scrolls into view. The height comes
-        // from the off-main measurement, not from this layout.
+        // Show all can hold 20,000 lines: a body over `ToolRowMetrics.wholeLayoutBodyLimit` lays
+        // out only what scrolls into view (`configure` sets this per body). The height comes from
+        // the off-main measurement, not from this layout.
         bodyText.layoutManager?.allowsNonContiguousLayout = true
         bodyText.rowMenuProvider = { [weak self] event in self?.menu(for: event) }
         bodyText.isHidden = true
@@ -903,6 +911,7 @@ final class ToolInvocationCellView: ToolCardCellView {
         if model.isOpen, let body, bodyHeight > 0 {
             var reset = false
             if body !== shownBody || bodyGeneration != shownBodyGeneration {
+                bodyText.layoutManager?.allowsNonContiguousLayout = body.length > ToolRowMetrics.wholeLayoutBodyLimit
                 bodyText.textStorage?.setAttributedString(body)
                 shownBody = body
                 shownBodyGeneration = bodyGeneration
@@ -1152,6 +1161,8 @@ struct ToolPresentation {
     var scriptShown: Bool
     var attributed: NSAttributedString
     var bodyHeight: CGFloat
+    /// The body width `bodyHeight` was measured at (the request's width).
+    var width: CGFloat = 0
     /// `RenderedToolBody.plainCopyText` for a whole-body copy, with the open "Show script" pane's
     /// copy text after a blank line.
     var plainCopyText: String?
@@ -1215,6 +1226,7 @@ enum ToolPresentationRenderer {
         }
         return ToolPresentation(folds: folds, scriptShown: scriptShown, attributed: attributed,
                                 bodyHeight: measuredHeight(of: attributed, width: width),
+                                width: width,
                                 plainCopyText: plainCopyText,
                                 findMap: ToolFindMap(segments: ToolSearchText.segments(of: invocation),
                                                      sourceMap: rendered.sourceMap),

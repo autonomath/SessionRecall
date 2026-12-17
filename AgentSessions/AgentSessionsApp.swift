@@ -46,6 +46,8 @@ enum AppWindowRouter {
     @MainActor static var openAgentCockpitWindow: (() -> Void)?
     @MainActor private static var didAttemptPinnedCockpitLaunchRestore: Bool = false
     @MainActor private static var pendingSearchFocus: Bool = false
+    @MainActor private static var keyOnActivationObserver: NSObjectProtocol?
+    @MainActor private static var keyOnActivationGeneration: Int = 0
 
     @MainActor private static func existingWindow(identifier: String) -> NSWindow? {
         NSApp.windows.first(where: { $0.identifier?.rawValue == identifier })
@@ -61,6 +63,7 @@ enum AppWindowRouter {
 
     @MainActor static func showAgentSessionsWindow() {
         if NSApp.isHidden { NSApp.unhide(nil) }
+        if !NSApp.isActive { makeSessionsWindowKeyOnceActive() }
         NSApp.activate(ignoringOtherApps: true)
         // Closed windows can linger in NSApp.windows, so prefer one already on
         // screen, then a minimized one, before reshowing a closed one.
@@ -76,6 +79,41 @@ enum AppWindowRouter {
             openAgentSessionsWindow()
             return
         }
+    }
+
+    /// Activation finishes after `activate` returns, and AppKit then gives key status back
+    /// to the window that had it when the app last went inactive. When that was the Quota
+    /// Meter, the sessions window came forward without key status, so a search shortcut
+    /// from another app left typing going to the meter, which beeped. Make the sessions
+    /// window key again once the app is active. The wait ends after two seconds so an
+    /// activation macOS refused cannot raise the window on a later, unrelated one.
+    @MainActor private static func makeSessionsWindowKeyOnceActive() {
+        endKeyOnActivation()
+        keyOnActivationGeneration &+= 1
+        let generation = keyOnActivationGeneration
+        keyOnActivationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: NSApp, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {
+                endKeyOnActivation()
+                let mains = NSApp.windows.filter { isAgentSessionsWindow($0) && $0.isVisible }
+                guard let main = mains.first, !main.isKeyWindow else { return }
+                main.makeKeyAndOrderFront(nil)
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            MainActor.assumeIsolated {
+                guard keyOnActivationGeneration == generation else { return }
+                endKeyOnActivation()
+            }
+        }
+    }
+
+    @MainActor private static func endKeyOnActivation() {
+        if let keyOnActivationObserver {
+            NotificationCenter.default.removeObserver(keyOnActivationObserver)
+        }
+        keyOnActivationObserver = nil
     }
 
     /// Brings the main window to the front (reopening it if closed) and focuses the session search field.
@@ -743,11 +781,9 @@ final class AgentSessionsApplicationDelegate: NSObject, NSApplicationDelegate {
         SessionInfoMetrics.shared.emitSnapshot(label: "application_terminate")
     }
 
-    /// A Dock click must bring back the main window. AppKit's default only acts
-    /// when no window is visible, and the floating Quota Meter counts as one, so
-    /// without this the click did nothing while the meter was on screen.
+    /// A covered window still reports isVisible. AppKit can leave the Quota
+    /// Meter in front, so explicitly raise the sessions window on every Dock click.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        guard !AppWindowRouter.isAgentSessionsWindowVisible else { return true }
         AppWindowRouter.showAgentSessionsWindow()
         return false
     }

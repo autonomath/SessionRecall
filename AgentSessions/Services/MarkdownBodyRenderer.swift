@@ -72,13 +72,13 @@ enum MarkdownBodyRenderer {
         /// scan for the next `Text` leaf starts here, guaranteeing monotonic,
         /// non-overlapping segments even when the same literal recurs.
         var scanCursor: Int = 0
-        /// Source ranges whose rendered form is NOT find-highlightable (Task 15:
-        /// table cells). `renderedRange` returns nil for any find match that
-        /// intersects one of these, so the match falls back to the header
-        /// pill/count instead of trying to paint an in-cell highlight — see
-        /// `RenderedBody.renderedRange` (it consults this list FIRST, before the
-        /// segment lookup). Populated only by the `Table` handler.
+        /// Source ranges with no per-character source map (Task 15: table cells).
+        /// `renderedRange` maps a match in one through its table's span (`tables`)
+        /// and returns nil for any other match that intersects one, so the match
+        /// falls back to the header pill/count. Populated only by the `Table` handler.
         var unmappable: [NSRange] = []
+        /// Each table's cell text in source and rendered (`RenderedBody.TableSpan`).
+        var tables: [RenderedBody.TableSpan] = []
         var syntaxSnippets: [TranscriptSyntaxSnippet] = []
         var syntaxBytes = 0
 
@@ -498,17 +498,16 @@ enum MarkdownBodyRenderer {
         /// pasteboard). That recursion may incidentally forward-scan-match a
         /// cell's literal and record a `SourceMapSegment` — but we then record
         /// the WHOLE table's cell-text source span as one `unmappable` range, and
-        /// `RenderedBody.renderedRange` consults `unmappableSourceRanges` FIRST,
-        /// so ANY find match inside the table returns nil and falls back to the
-        /// header pill/count (no in-cell paint). This is the intended behavior and
-        /// the simpler of the brief's two options: rather than compute each cell's
+        /// a `RenderedBody.TableSpan` with the cells' rendered range. A find match
+        /// inside the table maps through that span by occurrence (the k-th
+        /// occurrence of its text in the table's source is the k-th in the rendered
+        /// cells), or returns nil when the counts differ. Rather than compute each cell's
         /// exact source range (which would need the UTF-8→UTF-16 remap this file
         /// deliberately avoids — see the source-map doc comment), we bracket the
         /// table with the forward-scan cursor. `scanCursor` is the same monotonic
         /// UTF-16 offset the segment scan uses; capturing it before the first cell
         /// and after the last yields `[start, end)` covering exactly the cell-text
-        /// region in source, robust for Unicode by construction. Any table match
-        /// lands in that span → nil → pill.
+        /// region in source, robust for Unicode by construction.
         mutating func appendTable(_ table: Table) {
             let columnCount = max(1, table.maxColumnCount)
             let textTable = NSTextTable()
@@ -522,6 +521,7 @@ enum MarkdownBodyRenderer {
             // Bracket the whole table's cell text as one unmappable source span
             // using the forward-scan cursor (UTF-16, robust) — see the doc above.
             let sourceStart = scanCursor
+            let renderedStart = out.length
 
             // Header row (row 0): bold cells.
             let headerCells = Array(table.head.cells)
@@ -551,7 +551,12 @@ enum MarkdownBodyRenderer {
 
             let sourceEnd = scanCursor
             if sourceEnd > sourceStart {
-                unmappable.append(NSRange(location: sourceStart, length: sourceEnd - sourceStart))
+                let source = NSRange(location: sourceStart, length: sourceEnd - sourceStart)
+                unmappable.append(source)
+                // A match in a cell still maps, by occurrence (`RenderedBody.TableSpan`).
+                tables.append(RenderedBody.TableSpan(source: source, sourceText: sourceNS.substring(with: source),
+                                                     rendered: NSRange(location: renderedStart,
+                                                                       length: out.length - renderedStart)))
             }
         }
 
@@ -872,7 +877,8 @@ enum MarkdownBodyRenderer {
             RenderedBody(attributed: NSAttributedString(attributedString: out),
                          segments: segments,
                          renderedLength: out.length,
-                         unmappableSourceRanges: unmappable, syntaxSnippets: syntaxSnippets)
+                         unmappableSourceRanges: unmappable, syntaxSnippets: syntaxSnippets,
+                         tableSpans: tables)
         }
     }
 }

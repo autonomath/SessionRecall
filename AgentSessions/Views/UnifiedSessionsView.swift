@@ -5664,6 +5664,9 @@ private struct FilterPill<Items: View>: View {
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
             .fixedSize()
+            // On the menu only: a help on the whole pill would also cover the x and
+            // replace its "Remove this filter".
+            .help(help)
             if isOn, let clear {
                 Button(action: clear) {
                     Image(systemName: "xmark")
@@ -5683,7 +5686,6 @@ private struct FilterPill<Items: View>: View {
         .padding(.vertical, 3)
         .background(Capsule().fill(isOn ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.05)))
         .overlay(Capsule().stroke(isOn ? Color.accentColor.opacity(0.35) : Color.primary.opacity(0.1)))
-        .help(help)
     }
 }
 
@@ -6170,22 +6172,20 @@ private struct UnifiedSearchFiltersView: View {
     }
 
     private var searchOptionsButton: some View {
-        // Filled while the field holds a filter (a date, repo:, path: or #side).
+        // Named and tinted so it reads as the way into filters next to the grey Saved and
+        // Archived glyphs; solid while the field holds a filter (a date, repo:, path: or #side).
+        // Falls back to the tinted icon when the search row is too narrow for the word.
         let isOn = !SearchFilterToken.all(in: fieldText).isEmpty
         return Button { toggleSearchOptions() } label: {
-            Image(systemName: isOn ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
-                .font(.system(size: 12, weight: .semibold))
-                .frame(minWidth: 20, minHeight: 20)
-                .foregroundStyle(isOn ? Color.accentColor : Color.secondary)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2)
-                .background(Capsule().fill(isOn ? Color.accentColor.opacity(0.14) : Color.clear))
-                .contentShape(Capsule())
+            ViewThatFits(in: .horizontal) {
+                searchOptionsLabel(isOn: isOn, showsTitle: true)
+                searchOptionsLabel(isOn: isOn, showsTitle: false)
+            }
         }
         .buttonStyle(.plain)
-        .help(String(localized: "Search options: words, dates, project and folder",
+        .help(String(localized: "Search options: words, dates, project and folder (⌥⌘O)",
                      comment: "Tooltip for the button in the session search field that opens the Search options form."))
-        .accessibilityLabel(Text("Search options", comment: "Accessibility label of the button that opens the Search options form, and the form's title."))
+        .accessibilityLabel(Text("Filters"))
         .popover(isPresented: $showSearchOptions, arrowEdge: .bottom) {
             SearchOptionsView(form: SearchQueryForm(query: fieldText),
                               field: search.field,
@@ -6196,6 +6196,23 @@ private struct UnifiedSearchFiltersView: View {
         .onReceive(NotificationCenter.default.publisher(for: .openSearchOptionsFromMenu)) { _ in
             if !showSearchOptions { toggleSearchOptions() }
         }
+    }
+
+    private func searchOptionsLabel(isOn: Bool, showsTitle: Bool) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: isOn ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+            if showsTitle {
+                Text("Filters").lineLimit(1)
+            }
+        }
+        .font(.system(size: 12, weight: .semibold))
+        .foregroundStyle(isOn ? Color.white : Color.accentColor)
+        .padding(.horizontal, showsTitle ? 9 : 6)
+        .frame(minWidth: 22, minHeight: 22)
+        .background(Capsule().fill(isOn ? Color.accentColor : Color.accentColor.opacity(0.16)))
+        .overlay(Capsule().stroke(Color.accentColor.opacity(isOn ? 0 : 0.5), lineWidth: 1))
+        .contentShape(Capsule())
+        .fixedSize()
     }
 
     /// Opens or closes Search options. The open state lives in this view, so opening the form
@@ -6221,7 +6238,7 @@ private struct UnifiedSearchFiltersView: View {
     }
 
     private var searchHelpText: String {
-        String(localized: "Search sessions (⌥⌘F). Type what you remember: any of your words can match, and sessions with more of them, rarer ones or the exact phrase come first. Quotes require a phrase, a trailing * matches the start of a word, and AND, OR and NOT in capitals combine terms. Filters: older:2m, newer:1w, before:2026-10-01, after:2026-10-01, repo:NAME, path:VALUE, #side; the Search options button builds them for you. Return also reads the sessions the index has not reached yet. Escape cancels a running search and keeps its results; press Escape again to clear.",
+        String(localized: "Search sessions (⌥⌘F). Type what you remember: any of your words can match, and sessions with more of them, rarer ones or the exact phrase come first. Quotes require a phrase, a trailing * matches the start of a word, and AND, OR and NOT in capitals combine terms. Filters: older:2m, newer:1w, before:2026-10-01, after:2026-10-01, repo:NAME, path:VALUE, #side; the Filters button builds them for you. Return also reads the sessions the index has not reached yet. Escape cancels a running search and keeps its results; press Escape again to clear.",
                comment: "Help for global session search. Describes ranking by any word, the supported query grammar, what Return adds and two-step Escape behavior.")
     }
 
@@ -6232,6 +6249,7 @@ private struct UnifiedSearchFiltersView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
+                    .help(searchHelpText)
                     // The scope bar under the toolbar picks the field; search again when it changes.
                     .onChange(of: search.field) { _, _ in startSearchImmediate() }
 
@@ -6281,7 +6299,7 @@ private struct UnifiedSearchFiltersView: View {
                 Divider().frame(height: 14)
 
                 HStack(spacing: LayoutTokens.xs) { scopeChips }
-                    .layoutPriority(1)
+                    .layoutPriority(2)
             }
             .padding(.horizontal, LayoutTokens.sm)
             .padding(.vertical, LayoutTokens.xs)
@@ -6294,7 +6312,8 @@ private struct UnifiedSearchFiltersView: View {
                     .stroke(searchFocus == .field ? UnifiedSessionsStyle.toolbarFocusRingColor : Color(nsColor: .separatorColor).opacity(0.6),
                             lineWidth: searchFocus == .field ? 2 : 1)
             )
-            .help(searchHelpText)
+            // No help on the whole box: it replaced the tooltips of the clear, Search options,
+            // Saved and Archived buttons inside it. The field and the magnifying glass carry it.
             .frame(maxWidth: .infinity, alignment: .leading)
             .onAppear {
                 fieldText = unified.queryDraft

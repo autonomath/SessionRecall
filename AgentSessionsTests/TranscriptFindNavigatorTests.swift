@@ -192,4 +192,47 @@ final class TranscriptFindNavigatorTests: XCTestCase {
         XCTAssertFalse(TranscriptFindNavigator.matchExceedsTruncationFold(
             fullBodyText: body, matchEndOffset: visiblePrefixLen, lineLimit: 20))
     }
+
+    // MARK: jumpScrollY
+
+    /// A 600 pt pane scrolled to 1,000 in a 10,000 pt transcript; the jump buttons cover 48 pt at
+    /// each end.
+    private let pane = CGRect(x: 0, y: 1_000, width: 800, height: 600)
+
+    private func jumpY(match y: CGFloat, height: CGFloat = 18, row: ClosedRange<CGFloat>) -> CGFloat? {
+        TranscriptFindNavigator.jumpScrollY(match: CGRect(x: 40, y: y, width: 30, height: height),
+                                            row: CGRect(x: 0, y: row.lowerBound, width: 800,
+                                                        height: row.upperBound - row.lowerBound),
+                                            visible: pane, covered: 48, maxY: 9_400)
+    }
+
+    func testJumpToAMatchAlreadyShowingDoesNotScroll() {
+        // The next match is further down the same long reply, still in view: only the highlight moves.
+        XCTAssertNil(jumpY(match: 1_300, row: 900...4_000))
+    }
+
+    func testJumpToAMatchUnderTheFloatingButtonsScrolls() {
+        XCTAssertNotNil(jumpY(match: 1_010, row: 900...4_000), "under the top button")
+        XCTAssertNotNil(jumpY(match: 1_570, row: 900...4_000), "under the bottom button")
+    }
+
+    func testShortCardOffScreenShowsFromItsHeader() {
+        // A 300 pt card below the pane with its match 120 pt down: the card's top goes to the top.
+        XCTAssertEqual(jumpY(match: 3_120, row: 3_000...3_300), 3_000)
+    }
+
+    func testMatchFarDownALongMessageLandsAThirdDownThePane() {
+        // The match is 2,500 pt into a prompt three screens tall. Its top used to go to the top of
+        // the pane, leaving the match out of sight; now the match itself shows, a third of the way down.
+        XCTAssertEqual(jumpY(match: 5_500, row: 3_000...7_000), 5_500 - 200)
+    }
+
+    func testSteppingDownALongMessageFollowsTheMatch() {
+        // Pane at 1,000-1,600 inside one long reply; the next match is just below the pane.
+        XCTAssertEqual(jumpY(match: 1_700, row: 0...6_000), 1_500)
+    }
+
+    func testJumpNearTheEndStopsAtTheLastScrollPosition() {
+        XCTAssertEqual(jumpY(match: 9_900, row: 9_000...10_000), 9_400)
+    }
 }

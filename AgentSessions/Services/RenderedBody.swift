@@ -50,17 +50,67 @@ struct RenderedBody: Equatable {
     /// group annotation). A match here → pill/count only, never a paint.
     var unmappableSourceRanges: [NSRange]
     var syntaxSnippets: [TranscriptSyntaxSnippet] = []
+    /// Each table's cell text in source and in the rendered string, so a match in a cell can
+    /// still be painted and scrolled to (`TableSpan.renderedRange`).
+    var tableSpans: [TableSpan] = []
+
+    /// A table's span: `source` is the cells' text range in block.text (the same range
+    /// `unmappableSourceRanges` holds for it), `sourceText` that text, `rendered` the cells'
+    /// range in the rendered string.
+    struct TableSpan: Equatable {
+        var source: NSRange
+        var sourceText: String
+        var rendered: NSRange
+
+        /// The rendered range of a match inside the table. Cells render their text without a
+        /// per-cell source map, so the match maps by count: the k-th occurrence of its text in the
+        /// table's source is the k-th in the rendered cells. Nil when the two counts differ (the
+        /// text also sits in syntax a cell does not show, such as a link's address), so a match is
+        /// never painted in the wrong cell.
+        func renderedRange(forSourceRange src: NSRange, in renderedText: NSString) -> NSRange? {
+            guard src.length > 0, src.location >= source.location, NSMaxRange(src) <= NSMaxRange(source),
+                  NSMaxRange(rendered) <= renderedText.length else { return nil }
+            let text = sourceText as NSString
+            let local = NSRange(location: src.location - source.location, length: src.length)
+            guard NSMaxRange(local) <= text.length else { return nil }
+            let needle = text.substring(with: local)
+            let sourceHits = Self.occurrences(of: needle, in: text, within: NSRange(location: 0, length: text.length))
+            guard let k = sourceHits.firstIndex(where: { $0.location == local.location }) else { return nil }
+            let renderedHits = Self.occurrences(of: needle, in: renderedText, within: rendered)
+            guard renderedHits.count == sourceHits.count else { return nil }
+            return renderedHits[k]
+        }
+
+        /// Non-overlapping occurrences, left to right, ignoring case and accents as Find does.
+        static func occurrences(of needle: String, in text: NSString, within range: NSRange) -> [NSRange] {
+            var hits: [NSRange] = []
+            var from = range.location
+            while from < NSMaxRange(range) {
+                let hit = text.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive],
+                                     range: NSRange(location: from, length: NSMaxRange(range) - from))
+                guard hit.location != NSNotFound, hit.length > 0 else { break }
+                hits.append(hit)
+                from = NSMaxRange(hit)
+            }
+            return hits
+        }
+    }
 
     static func == (lhs: RenderedBody, rhs: RenderedBody) -> Bool {
         lhs.renderedLength == rhs.renderedLength
             && lhs.segments == rhs.segments
             && lhs.unmappableSourceRanges == rhs.unmappableSourceRanges
+            && lhs.tableSpans.map(\.rendered) == rhs.tableSpans.map(\.rendered)
     }
 
     /// Map a match range in block.text to the rendered range to highlight.
-    /// nil when the source range spans a consumed-syntax boundary or lands in
-    /// an unmappable region — caller falls back to the pill (like a collapsed card).
+    /// A match in a table maps through its `TableSpan`. Otherwise nil when the source range spans
+    /// a consumed-syntax boundary or lands in an unmappable region — caller falls back to the pill
+    /// (like a collapsed card).
     func renderedRange(forSourceRange src: NSRange) -> NSRange? {
+        if let table = tableSpans.first(where: { NSIntersectionRange($0.source, src).length > 0 }) {
+            return table.renderedRange(forSourceRange: src, in: attributed.string as NSString)
+        }
         if unmappableSourceRanges.contains(where: { NSIntersectionRange($0, src).length > 0 }) {
             return nil
         }

@@ -272,6 +272,67 @@ final class TranscriptToolCellsTests: XCTestCase {
         XCTAssertTrue(h.controller.isFlashing(rowID: 0))
     }
 
+    /// Where the current match sits in the pane after a jump: its rect in the clip view's bounds.
+    private func currentMatchShows(_ h: Harness, rowID: Int, occurrence: Int,
+                                   file: StaticString = #filePath, line: UInt = #line) throws -> Bool {
+        h.layout()
+        let body = try XCTUnwrap(h.view(id: rowID, as: BlockCardCellView.self), file: file, line: line).bodyText
+        let text = body.string as NSString
+        var range = NSRange(location: NSNotFound, length: 0)
+        var from = 0
+        for _ in 0...occurrence {
+            range = text.range(of: "needle", range: NSRange(location: from, length: text.length - from))
+            guard range.location != NSNotFound else { break }
+            from = NSMaxRange(range)
+        }
+        let local = try XCTUnwrap(body.rect(forCharacterRange: range), file: file, line: line)
+        return h.scroll.contentView.bounds.contains(body.convert(local, to: h.table))
+    }
+
+    func testFindJumpShowsAMatchFarDownALongReply() throws {
+        // A reply several panes tall with the word on its last line: the jump used to put the
+        // reply's top at the top of the pane, leaving the match below it.
+        let filler = (1...120).map { "Line \($0) of a long reply." }.joined(separator: "\n\n")
+        let h = Harness([F.block(.user, text: "question"), F.block(.assistant, text: filler + "\n\nThe needle is here."),
+                         F.block(.user, text: "thanks")], size: NSSize(width: 640, height: 500))
+        let matches = TranscriptDerivedState.computeFindMatches(blocks: h.blocks, query: "needle", includeMessageContext: true)
+        XCTAssertEqual(h.controller.applyFind(source: .local, query: "needle", matches: matches, token: 1, direction: 1, reset: true, shouldJump: true).total, 1)
+        XCTAssertTrue(try currentMatchShows(h, rowID: 1, occurrence: 0))
+        XCTAssertTrue(h.controller.isFlashing(rowID: 1))
+    }
+
+    func testStepThroughALongPromptShowsEveryMatchIncludingTableCells() throws {
+        // A pasted prompt (a user message with origin details, whose matches index the shown text)
+        // several panes tall, with the word in a table near the top and in prose far below. The
+        // table match used to land on the prompt's top with nothing painted; the prose match used
+        // to stay below the pane.
+        let filler = (1...80).map { "Line \($0) of the handoff." }.joined(separator: "\n\n")
+        let body = "Intro.\n\n| Item | Who |\n|---|---|\n| Accountant | the needle firm |\n\n" + filler + "\n\nAsk the needle firm."
+        let h = Harness([originBlock(.typed, body: body)], source: .codex, size: NSSize(width: 640, height: 500))
+        let matches = TranscriptDerivedState.computeFindMatches(blocks: h.blocks, query: "needle", includeMessageContext: true)
+        XCTAssertEqual(matches.map(\.space), [.presentation, .presentation])
+        XCTAssertEqual(h.controller.applyFind(source: .unified, query: "needle", matches: matches, token: 1, direction: 1, reset: true, shouldJump: true).total, 2)
+        XCTAssertTrue(try currentMatchShows(h, rowID: 0, occurrence: 0))
+        let painted = try XCTUnwrap(h.view(id: 0, as: BlockCardCellView.self)).bodyText
+        let inCell = (painted.string as NSString).range(of: "needle")
+        XCTAssertNotNil(painted.textStorage?.attribute(.backgroundColor, at: inCell.location, effectiveRange: nil),
+                        "the match in the table cell is painted")
+        XCTAssertEqual(h.controller.applyFind(source: .unified, query: "needle", matches: matches, token: 2, direction: 1, reset: false, shouldJump: true).current, 2)
+        XCTAssertTrue(try currentMatchShows(h, rowID: 0, occurrence: 1))
+    }
+
+    func testStepThroughALongReplyFollowsEachMatch() throws {
+        // Two matches two panes apart in one reply: the second step shows the second match
+        // instead of going back to the reply's top.
+        let lines = (1...120).map { n in n == 10 || n == 100 ? "Line \(n) has the needle." : "Line \(n) of a long reply." }
+        let h = Harness([F.block(.assistant, text: lines.joined(separator: "\n\n"))], size: NSSize(width: 640, height: 500))
+        let matches = TranscriptDerivedState.computeFindMatches(blocks: h.blocks, query: "needle", includeMessageContext: true)
+        XCTAssertEqual(h.controller.applyFind(source: .local, query: "needle", matches: matches, token: 1, direction: 1, reset: true, shouldJump: true).total, 2)
+        XCTAssertTrue(try currentMatchShows(h, rowID: 0, occurrence: 0))
+        XCTAssertEqual(h.controller.applyFind(source: .local, query: "needle", matches: matches, token: 2, direction: 1, reset: false, shouldJump: true).current, 2)
+        XCTAssertTrue(try currentMatchShows(h, rowID: 0, occurrence: 1))
+    }
+
     func testYouJumpSkipsNonTypedAndHiddenRows() {
         let h = jumpHarness([originBlock(.typed, body: "first"), originBlock(.peer(from: "Ada"), body: "peer"), originBlock(.parentTask, body: "task"), originBlock(.typed, body: "last")])
         scrollRowToTop(h, row: 0)
@@ -705,6 +766,95 @@ final class TranscriptToolCellsTests: XCTestCase {
                       "\(cell.bodyFindHighlights)")
         let rect = try XCTUnwrap(cell.bodyRect(forCharacterRange: needle, in: h.table))
         XCTAssertTrue(h.scroll.contentView.bounds.contains(rect))
+    }
+
+    /// A Find jump into a long tool output, then the pane's width changes (a resize, the sidebar).
+    /// The open body was measured at the old width: its row kept that height (an empty band under
+    /// the text, or the text cut off) until a render for the new width landed, and the re-measured
+    /// rows moved the match out of view with nothing putting it back.
+    func testFindJumpIntoToolBodyKeepsMatchInViewAcrossWidthChanges() throws {
+        let filler = String(repeating: "wraps at narrow widths ", count: 8)
+        var lines = (1...40).map { "line \($0) \(filler)" }
+        lines[34] = "Treat third-party needle \(filler)"
+        // 0 user · 1 call · 2 output · 3 assistant: one solo invocation row.
+        let h = Harness([user(), bash("t1", "cat notes"), output("t1", lines.joined(separator: "\n")), assistant()],
+                        size: NSSize(width: 1100, height: 600))
+        let matches = h.decodedMatches("needle")
+        XCTAssertEqual(matches.map(\.space), [.decoded])
+        h.controller.applyFind(source: .local, query: "needle", matches: matches, token: 1, direction: 1,
+                               reset: true, shouldJump: true)
+        XCTAssertTrue(h.waitForPresentations())
+
+        // The card's chrome around the body (lines, gaps, insets, row spacing), from the settled
+        // row after the jump.
+        var chrome: CGFloat?
+        func check(_ label: String, matchShows: Bool = true) throws {
+            h.layout()
+            let row = try XCTUnwrap(h.rowIndex(id: 1))
+            let cell = try XCTUnwrap(h.view(id: 1, as: ToolInvocationCellView.self))
+            let storage = try XCTUnwrap(cell.bodyText.textStorage)
+            // The text's height at the width the cell shows it at: the body view and the row
+            // hold exactly that, so no empty band and no cut-off text.
+            let textHeight = ToolPresentationRenderer.measuredHeight(of: storage, width: cell.bodyText.bounds.width)
+            XCTAssertEqual(cell.bodyText.frame.height, textHeight, accuracy: 1, "\(label): body view")
+            let rowChrome = h.table.rect(ofRow: row).height - textHeight
+            if let chrome {
+                XCTAssertEqual(rowChrome, chrome, accuracy: 1, "\(label): row height")
+            } else {
+                chrome = rowChrome
+            }
+            guard matchShows else { return }
+            let needle = (cell.bodyText.string as NSString).range(of: "needle")
+            XCTAssertNotEqual(needle.location, NSNotFound, label)
+            let rect = try XCTUnwrap(cell.bodyRect(forCharacterRange: needle, in: h.table))
+            XCTAssertTrue(h.scroll.contentView.bounds.contains(rect),
+                          "\(label): match \(rect) inside the viewport \(h.scroll.contentView.bounds)")
+        }
+        try check("after the jump")
+
+        for width: CGFloat in [700, 1100] {
+            h.window.setContentSize(NSSize(width: width, height: 600))
+            // Right after the resize the cell shows the old body re-wrapped (700 pt) or the render
+            // cached for the width (back at 1100 pt, where no render lands to reload the row):
+            // either way sized for the new width already. The match is placed off the main thread.
+            try check("\(width) pt, right after the resize", matchShows: false)
+            XCTAssertTrue(h.waitForPresentations())
+            try check("\(width) pt, settled")
+        }
+    }
+
+    /// A Find jump to a match near the end of a long tool output whose lines wrap. The body view
+    /// laid out only what it drew and placed the rest at an estimated height hundreds of points
+    /// short, so the card showed an empty band where the jump scrolled to the match (a "par"
+    /// search landing in a cua_repl output).
+    func testFindJumpDrawsTheMatchWhereItScrolls() throws {
+        let filler = String(repeating: "long wrapping words ", count: 10)
+        let lines = (0..<600).map { i in
+            i == 560 ? "Treat third-party needle" : (i % 3 == 0 ? "row \(i) \(filler)" : "row \(i)")
+        }
+        let h = Harness([user(), bash("t1", "cat notes"), output("t1", lines.joined(separator: "\n")), assistant()],
+                        size: NSSize(width: 880, height: 900))
+        let matches = h.decodedMatches("needle")
+        XCTAssertEqual(matches.map(\.space), [.decoded])
+        h.controller.applyFind(source: .local, query: "needle", matches: matches, token: 1, direction: 1,
+                               reset: true, shouldJump: true)
+        XCTAssertTrue(h.waitForPresentations())
+        h.display()
+
+        let cell = try XCTUnwrap(h.view(id: 1, as: ToolInvocationCellView.self))
+        let manager = try XCTUnwrap(cell.bodyText.layoutManager)
+        let container = try XCTUnwrap(cell.bodyText.textContainer)
+        let needle = (cell.bodyText.string as NSString).range(of: "needle")
+        XCTAssertNotEqual(needle.location, NSNotFound)
+        // What the body view draws in the viewport, from its layout as drawing left it.
+        let visible = h.table.convert(h.scroll.contentView.bounds, to: cell.bodyText)
+        let drawn = manager.characterRange(forGlyphRange: manager.glyphRange(forBoundingRect: visible, in: container),
+                                           actualGlyphRange: nil)
+        XCTAssertTrue(NSLocationInRange(needle.location, drawn), "drawn characters \(drawn), match \(needle)")
+        let drawnMatch = manager.boundingRect(forGlyphRange: manager.glyphRange(forCharacterRange: needle,
+                                                                                actualCharacterRange: nil),
+                                              in: container)
+        XCTAssertTrue(visible.contains(drawnMatch), "match drawn at \(drawnMatch), viewport \(visible)")
     }
 
     func testUnifiedJumpWithNoLocalMatchFlashesRow() {

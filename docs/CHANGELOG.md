@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## SessionRecall 1.5.1 - 2026-12-17
+
+- Find in a chat lands where the match shows. A match already on screen stays put and only the highlight moves; a match further down a long prompt, reply or tool output is scrolled into view instead of the message's top, and no longer lands under the jump buttons. Matches in pasted prompts and in table cells are highlighted and jumped to as well.
+- Long tool outputs no longer end in an empty band, so a Find jump into one shows its match. Open tool outputs fit the new width after the window is resized.
+- Pressing the search shortcut (⌃⌥⌘R) from another app puts typing in the search field. When the Quota Meter was the last SessionRecall window used, the window came forward but typing went to the meter and beeped.
+- Clicking the Dock icon brings the main window to the front even when it’s already open behind other windows and the Quota Meter has focus.
+- Each button in the search box shows its own tooltip instead of the search help. The Search options button reads Filters, is filled while the search holds a filter, and its tooltip names its shortcut, ⌥⌘O.
+
 ## SessionRecall 1.5 - 2026-12-16
 
 - While you type a search, a filter bar under the search field narrows it in one click. In searches every part of the chats or only your prompts, replies, tool calls or tool output, with how many chats match in each. When keeps chats from the past day to the past year, older than one month to a year, or between two dates. Match asks for any word, all words or the exact phrase. Project keeps one of your twelve most recently active projects, and More filters holds the folder, side chats only and the full Search options form. Each menu writes its filter into the search field; a menu in use is filled and has an × to reset it. The bar replaces the row of counts and the filter chips under the search field.

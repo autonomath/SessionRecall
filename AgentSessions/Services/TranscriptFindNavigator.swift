@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 /// Pure, off-view find-navigation primitives for Rich mode (Task 10).
 ///
@@ -27,6 +28,26 @@ enum TranscriptFindNavigator {
         if next < 0 { next = count - 1 }
         if next >= count { next = 0 }
         return next
+    }
+
+    // MARK: Where a jump scrolls
+
+    /// Where a find jump scrolls the transcript (the clip view's origin y, top-down) so the current
+    /// match shows, or nil when it already shows. `match` and `row` are in the table's coordinates,
+    /// `visible` is the clip view's bounds, `covered` the height the floating jump buttons cover at
+    /// the top and at the bottom of the pane, and `maxY` the furthest the transcript scrolls.
+    ///
+    /// - A match already in the uncovered part of the pane stays where it is; only the highlight moves.
+    /// - Otherwise the row's top goes to the top of the pane when the match then shows in the pane's
+    ///   upper two thirds, so a card is read from its header.
+    /// - Otherwise (a match further down a long card) the match goes a third of the way down.
+    static func jumpScrollY(match: CGRect, row: CGRect, visible: CGRect, covered: CGFloat, maxY: CGFloat) -> CGFloat? {
+        let margin = min(max(0, covered), visible.height / 4)
+        func clamped(_ y: CGFloat) -> CGFloat { min(max(0, y), max(0, maxY)) }
+        if match.minY >= visible.minY + margin, match.maxY <= visible.maxY - margin { return nil }
+        let rowTop = clamped(row.minY)
+        if match.minY >= rowTop + margin, match.maxY <= rowTop + visible.height * 2 / 3 { return rowTop }
+        return clamped(match.minY - visible.height / 3)
     }
 
     // MARK: Query-change reset (jump to first match at-or-after viewport top)

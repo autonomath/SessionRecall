@@ -31508,36 +31508,36 @@
         }
       }
     },
-    "Search sessions (⌥⌘F). Type what you remember: any of your words can match, and sessions with more of them, rarer ones or the exact phrase come first. Quotes require a phrase, a trailing * matches the start of a word, and AND, OR and NOT in capitals combine terms. Filters: older:2m, newer:1w, before:2026-10-01, after:2026-10-01, repo:NAME, path:VALUE, #side; the Search options button builds them for you. Return also reads the sessions the index has not reached yet. Escape cancels a running search and keeps its results; press Escape again to clear.": {
-      "comment": "Help for global search. Keep AND, OR, NOT, older:, newer:, before:, after:, repo:, path:, #side, the example values and * literal; explain ranking by any word, the Search options button, what Return adds and two-step Escape behavior.",
+    "Search sessions (⌥⌘F). Type what you remember: any of your words can match, and sessions with more of them, rarer ones or the exact phrase come first. Quotes require a phrase, a trailing * matches the start of a word, and AND, OR and NOT in capitals combine terms. Filters: older:2m, newer:1w, before:2026-10-01, after:2026-10-01, repo:NAME, path:VALUE, #side; the Filters button builds them for you. Return also reads the sessions the index has not reached yet. Escape cancels a running search and keeps its results; press Escape again to clear.": {
+      "comment": "Help for global search. Keep AND, OR, NOT, older:, newer:, before:, after:, repo:, path:, #side, the example values and * literal; explain ranking by any word, the Filters button, what Return adds and two-step Escape behavior.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Search sessions (⌥⌘F). Type what you remember: any of your words can match, and sessions with more of them, rarer ones or the exact phrase come first. Quotes require a phrase, a trailing * matches the start of a word, and AND, OR and NOT in capitals combine terms. Filters: older:2m, newer:1w, before:2026-10-01, after:2026-10-01, repo:NAME, path:VALUE, #side; the Search options button builds them for you. Return also reads the sessions the index has not reached yet. Escape cancels a running search and keeps its results; press Escape again to clear."
+            "value": "Search sessions (⌥⌘F). Type what you remember: any of your words can match, and sessions with more of them, rarer ones or the exact phrase come first. Quotes require a phrase, a trailing * matches the start of a word, and AND, OR and NOT in capitals combine terms. Filters: older:2m, newer:1w, before:2026-10-01, after:2026-10-01, repo:NAME, path:VALUE, #side; the Filters button builds them for you. Return also reads the sessions the index has not reached yet. Escape cancels a running search and keeps its results; press Escape again to clear."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "搜索会话（⌥⌘F）。输入你记得的内容：任意一个词都可以匹配，包含更多词、更少见的词或完整短语的会话排在前面。引号表示必须匹配该短语，末尾的 * 匹配词的开头，大写的 AND、OR 和 NOT 用于组合词项。筛选器：older:2m、newer:1w、before:2026-10-01、after:2026-10-01、repo:NAME、path:VALUE、#side；“搜索选项”按钮可以替你生成它们。按 Return 还会读取索引尚未覆盖的会话。搜索正在运行时按 Escape 会取消并保留结果；再次按 Escape 清除。"
+            "value": "搜索会话（⌥⌘F）。输入你记得的内容：任意一个词都可以匹配，包含更多词、更少见的词或完整短语的会话排在前面。引号表示必须匹配该短语，末尾的 * 匹配词的开头，大写的 AND、OR 和 NOT 用于组合词项。筛选器：older:2m、newer:1w、before:2026-10-01、after:2026-10-01、repo:NAME、path:VALUE、#side；“筛选器”按钮可以替你生成它们。按 Return 还会读取索引尚未覆盖的会话。搜索正在运行时按 Escape 会取消并保留结果；再次按 Escape 清除。"
           }
         }
       }
     },
-    "Search options: words, dates, project and folder": {
+    "Search options: words, dates, project and folder (⌥⌘O)": {
       "comment": "Tooltip for the button in the session search field that opens the Search options form.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Search options: words, dates, project and folder"
+            "value": "Search options: words, dates, project and folder (⌥⌘O)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "搜索选项：词语、日期、项目和文件夹"
+            "value": "搜索选项：词语、日期、项目和文件夹（⌥⌘O）"
           }
         }
       }

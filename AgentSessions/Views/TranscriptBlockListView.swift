@@ -674,6 +674,15 @@ final class BlockTableController: NSObject, NSTableViewDataSource, NSTableViewDe
     /// The navigated decoded match that still waits for its invocation's L2 body (a render, or a
     /// fold Find opened) before it can be highlighted and scrolled into view.
     private var pendingFindReveal: (invocationID: Int, match: TranscriptDerivedState.BlockMatch)?
+    /// The match a Find jump just landed on, kept in view while the transcript settles: an L2
+    /// body landing (a render at a new width, a fold Find opened) or a width change re-measures
+    /// rows and moves the match. Kept until `keepFindMatchUntil`, the next jump, or the reader
+    /// scrolling (`keepJumpedFindMatchInView`).
+    private var keptFindMatch: TranscriptDerivedState.BlockMatch?
+    private var keepFindMatchUntil = Date.distantPast
+    /// Open bodies measured at a width other than the one they were rendered at (`toolBodyHeight`),
+    /// per body string and width bucket; the body strings are held weakly.
+    private let toolBodyHeightsAtWidth = NSMapTable<NSAttributedString, NSMutableDictionary>.weakToStrongObjects()
     /// The match the last Find jump landed on. When it was raw (its invocation not decoded yet)
     /// and the decode pass turns it into a decoded match of the same invocation, the re-run shows
     /// that match in L2 (fold and match scroll), without a second row scroll.
@@ -1163,6 +1172,11 @@ final class BlockTableController: NSObject, NSTableViewDataSource, NSTableViewDe
                 event: NSApp.currentEvent,
                 scrollView: scroll
             )
+            // The reader scrolling takes over from a Find jump's settling (`keptFindMatch`).
+            if let event = NSApp.currentEvent, event.window === scroll?.window,
+               event.type == .scrollWheel || event.type == .leftMouseDragged {
+                self?.keptFindMatch = nil
+            }
             self?.handleScrollPositionChanged()
         }
     }
@@ -2768,6 +2782,24 @@ final class BlockTableController: NSObject, NSTableViewDataSource, NSTableViewDe
         // by a reconfigure — so re-drive the grid on visible image rows to keep
         // the constraint's reserved height in sync with the reflowed layout.
         reconfigureVisibleImageRows()
+        reconfigureVisibleOpenToolRows()
+        keepJumpedFindMatchInView()
+    }
+
+    /// Re-run `configure` on the visible open tool rows after a width change: the row height is
+    /// re-measured at the new width (`toolBodyHeight`), and the cell's body height constraint and
+    /// shown body only follow on a configure. A configure with the same body keeps its text, links
+    /// and selection.
+    private func reconfigureVisibleOpenToolRows() {
+        guard let table else { return }
+        let visible = table.rows(in: table.visibleRect)
+        guard visible.length > 0 else { return }
+        for row in visible.lowerBound..<visible.upperBound where rows.indices.contains(row) {
+            guard case .toolInvocation(let model) = rows[row].content, model.isOpen,
+                  let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? ToolInvocationCellView
+            else { continue }
+            configureInvocation(cell, model: model, rowModel: rows[row], ordinal: row)
+        }
     }
 
     /// Re-run `configure` on the visible rows that carry inline images, so their
@@ -2820,6 +2852,7 @@ final class BlockTableController: NSObject, NSTableViewDataSource, NSTableViewDe
         autoChangedFoldsByFind.removeAll()
         pendingFindReveal = nil
         lastJumpedFindMatch = nil
+        keptFindMatch = nil
         pendingToolsShownJump = nil
         pendingSearchResultJump = nil
         rowSummaryCache.removeAll()
@@ -3109,7 +3142,7 @@ final class BlockTableController: NSObject, NSTableViewDataSource, NSTableViewDe
         let bodyReset = cell.configure(
             model: model, lines: toolActionLines(for: model), accent: Self.toolAccent,
             findMatchCount: toolFindMatchCount(for: rowModel),
-            body: presentation?.attributed, bodyHeight: presentation?.bodyHeight ?? 0,
+            body: presentation?.attributed, bodyHeight: presentation.map(toolBodyHeight) ?? 0,
             bodyGeneration: toolBodyLinkGeneration,
             increaseContrast: increaseContrastProvider(),
             onToggle: { [weak self] allInGroup in
@@ -3234,9 +3267,36 @@ final class BlockTableController: NSObject, NSTableViewDataSource, NSTableViewDe
 
     private func invocationCardHeight(_ model: ToolInvocationRowModel) -> CGFloat {
         let lineCount = toolInvocationRef(id: model.invocationID).map { rowSummary(for: $0).actions.count } ?? 1
-        let bodyHeight = model.isOpen ? toolPresentation(for: model)?.bodyHeight : nil
+        let bodyHeight = model.isOpen ? toolPresentation(for: model).map(toolBodyHeight) : nil
         return ToolRowMetrics.invocationCardHeight(lineCount: lineCount, edges: .invocation(model),
                                                    bodyHeight: bodyHeight)
+    }
+
+    /// Open bodies up to this many UTF-16 units are re-measured on the main thread at a new width
+    /// (`toolBodyHeight`); a longer one (a Show-all body) keeps its height until its render for the
+    /// width lands, so a resize never waits on laying out thousands of lines.
+    static let toolBodyRemeasureLimit = ToolRowMetrics.wholeLayoutBodyLimit
+
+    /// The open body's height at the width the cell shows it at. A presentation is measured at the
+    /// width it was rendered for; after the pane's width changes, the cell shows that same body
+    /// wrapped at the new width until the render for the new width lands, and a body that is not
+    /// the one the row wants any more never gets replaced by that render. Its height at the old
+    /// width left an empty band under the text (or cut the text off), and a Find jump into the
+    /// body could land in that band, away from its match.
+    private func toolBodyHeight(_ presentation: ToolPresentation) -> CGFloat {
+        let width = max(1, currentBodyWidth() - ToolRowMetrics.bodyLeadingIndent)
+        guard presentation.width > 0, abs(presentation.width - width) >= 0.5,
+              presentation.attributed.length <= Self.toolBodyRemeasureLimit else { return presentation.bodyHeight }
+        let bucket = NSNumber(value: widthBucket(width))
+        let heights = toolBodyHeightsAtWidth.object(forKey: presentation.attributed) ?? {
+            let made = NSMutableDictionary()
+            toolBodyHeightsAtWidth.setObject(made, forKey: presentation.attributed)
+            return made
+        }()
+        if let known = heights[bucket] as? CGFloat { return known }
+        let height = ToolPresentationRenderer.measuredHeight(of: presentation.attributed, width: width)
+        heights[bucket] = height
+        return height
     }
 
     // MARK: Fold links
@@ -3639,7 +3699,7 @@ final class BlockTableController: NSObject, NSTableViewDataSource, NSTableViewDe
         // the reload does not pin the end; then highlight-and-scroll, or open its fold.
         let revealsFindMatch = pendingFindReveal?.invocationID == id
         reloadToolRows(IndexSet(integer: rowIndex), followTail: !revealsFindMatch)
-        if revealsFindMatch { revealPendingFindMatch() }
+        if revealsFindMatch { revealPendingFindMatch() } else { keepJumpedFindMatchInView() }
     }
 
     /// Re-stamps every realized row cell with its current row index. Rows that
@@ -4551,8 +4611,12 @@ final class BlockTableController: NSObject, NSTableViewDataSource, NSTableViewDe
             refreshOriginLines([rows[ordinal].id])
         }
         autoExpandCollapsedMatch(block: target)
-        scrollToBlock(target) // widens (no-op here) if off-window, then scrolls + flashes
+        // A match in a message lands where it shows (`scrollMessageMatchIntoView`); any other row
+        // goes to its top: widens (no-op here) if off-window, then scrolls + flashes.
+        if !scrollMessageMatchIntoView(match) { scrollToBlock(target) }
         lastJumpedFindMatch = match
+        keptFindMatch = match
+        keepFindMatchUntil = Date().addingTimeInterval(Self.keepFindMatchSeconds)
         // Task 15: a decoded match sits in the invocation's L2 body. Show it there: open the
         // fold that hides it, then scroll the match itself into view (the row can be taller
         // than the viewport).
@@ -4561,6 +4625,84 @@ final class BlockTableController: NSObject, NSTableViewDataSource, NSTableViewDe
             pendingFindReveal = (invocationID, match)
             revealPendingFindMatch()
         }
+    }
+
+    /// Height the floating jump buttons cover at the top and the bottom of the transcript (a 32 pt
+    /// circle 12 pt from the edge, plus a little air): a match under them does not count as showing.
+    static let floatingControlsInset: CGFloat = 48
+
+    /// How long after a Find jump the transcript keeps its match in view while rows settle.
+    static let keepFindMatchSeconds: TimeInterval = 3
+
+    /// Puts the match a Find jump landed on back in view after rows changed under it (an L2 body
+    /// landing, a width change), by the same rule as the jump. Nothing once the reader scrolled,
+    /// the time ran out or the current match changed; nothing when the match still shows.
+    private func keepJumpedFindMatchInView() {
+        guard let kept = keptFindMatch else { return }
+        guard Date() < keepFindMatchUntil, findMatches.indices.contains(findCurrentOrdinal),
+              findMatches[findCurrentOrdinal] == kept else {
+            keptFindMatch = nil
+            return
+        }
+        if kept.space == .decoded, let invocationID = toolInvocationID(forBlock: kept.globalBlockIndex) {
+            // A reveal already waiting for this body places the match when it lands.
+            guard pendingFindReveal == nil else { return }
+            // The body the row shows now (after a width change, the old render re-wrapped at the
+            // new width, at its re-measured height) holds the match: place it there at once, and
+            // again when the render for the new width lands.
+            if let rowIndex = invocationRowIndex(invocationID), case .toolInvocation(let model) = rows[rowIndex].content,
+               model.isOpen, let shown = latestToolPresentation[invocationID] {
+                let pieces = shown.findMap.renderedRanges(forSearchRange: kept.rangeInBlockText)
+                if !pieces.isEmpty {
+                    scrollToolBodyRangeIntoView(row: rowIndex, match: kept, ranges: pieces, body: shown.attributed)
+                    return
+                }
+            }
+            pendingFindReveal = (invocationID, kept)
+            revealPendingFindMatch()
+        } else {
+            _ = scrollMessageMatchIntoView(kept, flash: false)
+        }
+    }
+
+    /// Scrolls so the current match in a message row shows, by `TranscriptFindNavigator.jumpScrollY`,
+    /// and flashes the row. Before, a jump always put the row's top at the top of the pane, so a
+    /// match further down a prompt or reply taller than the pane stayed out of sight, and each step
+    /// through such a message went back to its top. False when the row does not paint the match (a
+    /// tool row, a meta or review row, a closed origin line): the caller scrolls to the row. A
+    /// message match is `.raw` or, for a prompt with origin details, `.presentation`; both index
+    /// the text the row shows.
+    private func scrollMessageMatchIntoView(_ match: TranscriptDerivedState.BlockMatch, flash: Bool = true) -> Bool {
+        guard let table, let scroll, match.space != .decoded,
+              toolInvocationID(forBlock: match.globalBlockIndex) == nil,
+              let rowIndex = rowIndex(forBlock: match.globalBlockIndex),
+              let range = TranscriptFindNavigator.renderableRange(match.rangeInBlockText,
+                                                                  shape: findRowShape(for: rows[rowIndex])) else { return false }
+        table.layoutSubtreeIfNeeded()
+        // The match is measured in the row's cell, which exists only on screen: an off-screen row
+        // first comes to the top of the pane.
+        if !NSLocationInRange(rowIndex, table.rows(in: scroll.contentView.bounds)) {
+            scrollToRowIndex(rowIndex, flash: false)
+            table.layoutSubtreeIfNeeded()
+        }
+        guard let cell = table.view(atColumn: 0, row: rowIndex, makeIfNecessary: true) as? TranscriptRowCell,
+              let textRect = cell.bodyText.rect(forCharacterRange: range) else { return false }
+        let rowRect = table.rect(ofRow: rowIndex)
+        let matchRect = cell.bodyText.convert(textRect, to: table)
+        // A cell still laid out for another row would give a rect elsewhere: go to the row instead.
+        guard rowRect.intersects(matchRect) else { return false }
+        targetScrollGeneration &+= 1
+        isNearBottom = false
+        let visible = scroll.contentView.bounds
+        let documentHeight = max(table.bounds.height, table.rect(ofRow: table.numberOfRows - 1).maxY)
+        if let y = TranscriptFindNavigator.jumpScrollY(match: matchRect, row: rowRect, visible: visible,
+                                                      covered: Self.floatingControlsInset,
+                                                      maxY: documentHeight - visible.height) {
+            scroll.contentView.scroll(to: NSPoint(x: visible.minX, y: y))
+            scroll.reflectScrolledClipView(scroll.contentView)
+        }
+        if flash { flashRow(id: rows[rowIndex].id) }
+        return true
     }
 
     /// Shows the navigated decoded match in its open invocation's L2 body (spec §6.8): when the
@@ -4644,6 +4786,13 @@ final class BlockTableController: NSObject, NSTableViewDataSource, NSTableViewDe
         }
         guard let cell = candidate, cell.showsBody(body) else { return }
         let span = ranges.dropFirst().reduce(first) { NSUnionRange($0, $1) }
+        // A body over `ToolRowMetrics.wholeLayoutBodyLimit` lays out piecemeal and draws text it
+        // has not laid out at estimated heights: lay it out from the start through the match, so
+        // the match draws where the scroll below puts it.
+        if let manager = cell.bodyText.layoutManager, manager.allowsNonContiguousLayout,
+           NSMaxRange(span) <= body.length {
+            manager.ensureLayout(forCharacterRange: NSRange(location: 0, length: NSMaxRange(span)))
+        }
         let width = cell.bodyText.bounds.width
         let invocationID = model.invocationID
         let generation = toolPresentationGeneration
@@ -4673,10 +4822,11 @@ final class BlockTableController: NSObject, NSTableViewDataSource, NSTableViewDe
               cell.showsBody(body) else { return }
         let rect = cell.convertBodyTextRect(textRect, to: table)
         let visible = scroll.contentView.bounds
-        guard !visible.contains(rect) else { return }
         let documentHeight = max(table.bounds.height, table.rect(ofRow: table.numberOfRows - 1).maxY)
-        let maxY = max(0, documentHeight - visible.height)
-        let target = min(max(0, rect.minY - visible.height / 3), maxY)
+        // The same rule as a match in a message, so a tool body match also clears the jump buttons.
+        guard let target = TranscriptFindNavigator.jumpScrollY(match: rect, row: table.rect(ofRow: rowIndex),
+                                                               visible: visible, covered: Self.floatingControlsInset,
+                                                               maxY: documentHeight - visible.height) else { return }
         scroll.contentView.scroll(to: NSPoint(x: visible.minX, y: target))
         scroll.reflectScrolledClipView(scroll.contentView)
     }
@@ -4796,6 +4946,7 @@ final class BlockTableController: NSObject, NSTableViewDataSource, NSTableViewDe
 
         pendingFindReveal = nil
         lastJumpedFindMatch = nil
+        keptFindMatch = nil
         pendingToolsShownJump = nil
         pendingSearchResultJump = nil
         guard !autoOpenedGroupsByFind.isEmpty || !autoOpenedInvocationsByFind.isEmpty
@@ -6437,6 +6588,19 @@ final class SelectableBlockTextView: NSTextView {
         var idx = lm.characterIndexForGlyph(at: g)
         if frac > 0.5 { idx += 1 }
         return min(idx, (string as NSString).length)
+    }
+
+    /// The rect of the UTF-16 `range` in this view's coordinates, laying the text out up to it (a
+    /// find jump measures its match here). Nil when the range is past the text.
+    func rect(forCharacterRange range: NSRange) -> NSRect? {
+        guard let lm = layoutManager, let container = textContainer, range.length > 0,
+              NSMaxRange(range) <= (string as NSString).length else { return nil }
+        let glyphs = lm.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        lm.ensureLayout(forGlyphRange: NSRange(location: 0, length: NSMaxRange(glyphs)))
+        var rect = lm.boundingRect(forGlyphRange: glyphs, in: container)
+        rect.origin.x += textContainerOrigin.x
+        rect.origin.y += textContainerOrigin.y
+        return rect.isEmpty ? nil : rect
     }
 }
 

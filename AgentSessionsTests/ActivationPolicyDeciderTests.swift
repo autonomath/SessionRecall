@@ -139,6 +139,37 @@ final class ActivationPolicyDeciderTests: XCTestCase {
     }
 
     @MainActor
+    func testDockReopenRaisesVisibleSessionsWindowBehindQuotaMeter() {
+        func window(_ identifier: String) -> NSWindow {
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 120, height: 60),
+                                  styleMask: [.titled], backing: .buffered, defer: false)
+            window.identifier = NSUserInterfaceItemIdentifier(identifier)
+            window.isReleasedWhenClosed = false
+            window.isRestorable = false
+            window.alphaValue = 0
+            return window
+        }
+
+        // The SwiftUI test host can already have a restored sessions window.
+        let existing = NSApp.orderedWindows.first(where: AppWindowRouter.isAgentSessionsWindow)
+        let sessions = existing ?? window(AppWindowRouter.mainWindowIdentifier)
+        let meter = window(AppWindowRouter.cockpitWindowIdentifier)
+        defer {
+            meter.close()
+            if existing == nil { sessions.close() }
+        }
+        if existing == nil { sessions.orderFront(nil) }
+        meter.orderFront(nil)
+        XCTAssertTrue(sessions.isVisible)
+        XCTAssertTrue(NSApp.orderedWindows.first === meter)
+
+        let delegate = AgentSessionsApplicationDelegate()
+        XCTAssertFalse(delegate.applicationShouldHandleReopen(NSApp, hasVisibleWindows: true))
+        XCTAssertTrue(NSApp.orderedWindows.first === sessions)
+        XCTAssertTrue(meter.isVisible)
+    }
+
+    @MainActor
     func testDockMenuAlwaysOffersHideDockIcon() {
         let delegate = AgentSessionsApplicationDelegate()
         let menu = delegate.applicationDockMenu(NSApplication.shared)
