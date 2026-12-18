@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## SessionRecall 1.5.2 - 2026-12-18
+
+- Updated the Agent Sessions base to 8.0.2. Session Runway estimates the cost of GPT-6.3 Astra usage at its published Standard, Fast, cache and long-context rates.
+
 ## SessionRecall 1.5.1 - 2026-12-17
 
 - Find in a chat lands where the match shows. A match already on screen stays put and only the highlight moves; a match further down a long prompt, reply or tool output is scrolled into view instead of the message's top, and no longer lands under the jump buttons. Matches in pasted prompts and in table cells are highlighted and jumped to as well.
@@ -90,6 +94,12 @@ All notable changes to this project will be documented in this file.
 - **Prompts from newer Codex builds are searchable again.** Codex messages tagged with only a turn id were treated as hidden context, so their prompts were neither searchable nor counted as typed. A delegated chat's brief also counts as its prompt now.
 - **Archived and deleted sessions leave the index.** When Codex moved a session to `archived_sessions`, the old path stayed in the index database forever. Rows of files that are gone are now removed, unless their folder is missing too (an unmounted drive).
 - **Opening a search result lands on the match in long chats and chats still being written.** A long chat first shows its last part while the rest loads, and a chat being written can be a few seconds behind what search read. The jump to the match ran on what was loaded, so the match was counted (1/1) but never shown. The jump now waits for the whole chat, or for the new text to arrive, and turns Tools on when the match is in tool output. A jump that turned Tools on is no longer pulled back to the end of the chat a moment later.
+
+## [8.0.2] - 2026-12-15
+
+### Highlights
+
+- **GPT-6.3 Astra cost estimates.** Session Runway prices recorded usage at the published Standard, Fast, cache, and long-context rates.
 
 ## [8.0.1] - 2026-12-11
 
