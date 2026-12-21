@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## SessionRecall 1.5.3 - 2026-12-21
+
+- Native column management for the session list: drag column headers to reorder them, right-click any header (or use View → Columns) to show or hide columns in place without rebuilding the table, and resize any column independently—including shrinking Date narrower than its text—with widths preserved across sorts, pane resizes, and relaunches. Reset Columns in Settings or the View menu restores the default layout.
+- Removed the inline Open in Codex / Resume button from session list rows so selected and hovered search results keep full width for reading excerpts. Double-click, Return, ⌘O, the right-click menu, and the toolbar still open the chat.
+
 ## SessionRecall 1.5.2 - 2026-12-18
 
 - Updated the Agent Sessions base to 8.0.2. Session Runway estimates the cost of GPT-6.3 Astra usage at its published Standard, Fast, cache and long-context rates.

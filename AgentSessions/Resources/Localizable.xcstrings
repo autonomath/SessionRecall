@@ -18852,23 +18852,6 @@
         }
       }
     },
-    "Open in Codex": {
-      "comment": "Button on a Codex row in the session list; opens the chat in the separate Codex desktop app.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open in Codex"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在 Codex 中打开"
-          }
-        }
-      }
-    },
     "Open in Finder": {
       "localizations": {
         "en": {
@@ -18963,23 +18946,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开工作目录"
-          }
-        }
-      }
-    },
-    "Open this chat in Codex Desktop (⌘O)": {
-      "comment": "Tooltip for the Open in Codex row button. ⌘O is the keyboard shortcut.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open this chat in Codex Desktop (⌘O)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在 Codex Desktop 中打开此会话（⌘O）"
           }
         }
       }
@@ -31457,23 +31423,6 @@
         }
       }
     },
-    "Open Claude": {
-      "comment": "Button on a Claude Desktop row in the session list; brings the Claude app forward.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open Claude"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "打开 Claude"
-          }
-        }
-      }
-    },
     "Claude Desktop is not installed.": {
       "comment": "Alert when a Claude Desktop chat is opened but the app is missing.",
       "localizations": {
@@ -32762,6 +32711,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "对话最后活动的时间"
+          }
+        }
+      }
+    },
+    "Reset Columns": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Columns"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置列"
+          }
+        }
+      }
+    },
+    "Restore default column visibility, order, and widths": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore default column visibility, order, and widths"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复默认的列显示、顺序和宽度"
+          }
+        }
+      }
+    },
+    "Drag column headers to reorder, drag dividers to resize, or right-click a column header to show or hide columns.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag column headers to reorder, drag dividers to resize, or right-click a column header to show or hide columns."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖动列标题可重新排序，拖动分隔线可调整宽度，右键点击列标题可显示或隐藏列。"
           }
         }
       }

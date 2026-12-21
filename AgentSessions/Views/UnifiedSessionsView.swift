@@ -494,16 +494,12 @@ struct UnifiedSessionsView: View {
         // value; a mismatch means a newer trigger has since started/finished and
         // this stale result must be dropped (superseded, never interleaved).
         @State private var rowsRebuildGeneration: Int = 0
-	@State private var columnLayoutID: UUID = UUID()
 	// Bumped whenever cachedRows is reassigned as a *wholesale reorder* (same id-set,
 	// different order — i.e. a sort). Feeding this into the Table's .id() forces SwiftUI
 	// to REBUILD the table (O(n)) instead of DIFFING the reorder, whose move-computation
 	// (AppKitOutlineTableCoordinator -> remove(atOffsets:)/move(fromOffsets:toOffset:))
 	// is O(n^2) and beachballs for multiple seconds at ~3,300 rows. See docs/perf-master-plan.md W4.
 	@State private var tableReorderGeneration: Int = 0
-	@AppStorage("UnifiedShowSourceColumn") private var showSourceColumn: Bool = true
-	@AppStorage("UnifiedShowStarColumn") private var showStarColumn: Bool = true
-	@AppStorage("UnifiedShowSizeColumn") private var showSizeColumn: Bool = true
     @AppStorage("UnifiedShowActiveSessionsOnly") private var showActiveSessionsOnly: Bool = false
     @AppStorage(PreferencesKey.Unified.showSubagentHierarchy) private var showSubagentHierarchy: Bool = true
     @AppStorage(TranscriptTelemetryPresentation.visibilityKey) private var showSessionInfo = false
@@ -1136,24 +1132,45 @@ struct UnifiedSessionsView: View {
 	        )
 	    }
 
+	    private var tableColumnCustomizationBinding: Binding<TableColumnCustomization<Session>> {
+	        Binding(
+	            get: {
+	                _ = columnVisibility.customizationRevision
+	                return columnVisibility.tableCustomization
+	            },
+	            set: { columnVisibility.applyTableCustomization($0) }
+	        )
+	    }
+
 	    private var listPane: some View {
-	        let showTitle = columnVisibility.showTitleColumn
-	        let showModified = columnVisibility.showModifiedColumn
-        let showProject = columnVisibility.showProjectColumn
-        let showMsgs = columnVisibility.showMsgsColumn
+        let modifiedDisplay = SessionIndexer.ModifiedDisplay(rawValue: modifiedDisplayRaw) ?? .relative
+        let starWidth = ColumnVisibilityStore.Column.star.widthSpec()
+        let sourceWidth = ColumnVisibilityStore.Column.source.widthSpec()
+        let titleWidth = ColumnVisibilityStore.Column.title.widthSpec()
+        let dateWidth = ColumnVisibilityStore.Column.modified.widthSpec(modifiedDisplay: modifiedDisplay)
+        let projectWidth = ColumnVisibilityStore.Column.project.widthSpec()
+        let msgsWidth = ColumnVisibilityStore.Column.messages.widthSpec()
+        let sizeWidth = ColumnVisibilityStore.Column.size.widthSpec()
+        let tableIdentity = UnifiedTableIdentityPolicy.tableIdentity(
+            columnLayoutID: columnVisibility.layoutResetToken,
+            reorderGeneration: tableReorderGeneration
+        )
 	        return ZStack(alignment: .bottom) {
-		        Table(cachedRows, selection: tableSingleSelection, sortOrder: $sortOrder) {
+		        Table(
+                    cachedRows,
+                    selection: tableSingleSelection,
+                    sortOrder: $sortOrder,
+                    columnCustomization: tableColumnCustomizationBinding
+                ) {
             TableColumn("★") { cellFavorite(for: $0) }
-                .width(min: showStarColumn ? 36 : 0,
-                       ideal: showStarColumn ? 40 : 0,
-                       max: showStarColumn ? 44 : 0)
+                .width(min: starWidth.min, ideal: starWidth.ideal, max: starWidth.max)
+                .customizationID(ColumnVisibilityStore.Column.star.customizationID)
 
             TableColumn("Agent", value: \Session.sourceKey) { s in
                 cellSource(for: s)
             }
-                .width(min: showSourceColumn ? 90 : 0,
-                       ideal: showSourceColumn ? 100 : 0,
-                       max: showSourceColumn ? 120 : 0)
+            .width(min: sourceWidth.min, ideal: sourceWidth.ideal, max: sourceWidth.max)
+            .customizationID(ColumnVisibilityStore.Column.source.customizationID)
 
             TableColumn("Session", value: \Session.listTitle) { s in
                 SessionTitleCell(
@@ -1173,10 +1190,7 @@ struct UnifiedSessionsView: View {
                             standard: collapsedParents
                         )
                         groupFolding = .standard
-                    },
-                    isSelected: selection == s.id,
-                    openAction: rowOpenAction(for: s),
-                    onOpen: { openChat(s) }
+                    }
                     )
                     .equatable()
 	                    .contentShape(Rectangle())
@@ -1190,27 +1204,26 @@ struct UnifiedSessionsView: View {
                     // cell, so the cell opens the chat itself; OpenThrottle drops a repeat.
                     .simultaneousGesture(TapGesture(count: 2).onEnded { openChatFromList([s.id]) })
             }
-            .width(min: showTitle ? 160 : 0,
-                   ideal: showTitle ? 320 : 0,
-                   max: showTitle ? 2000 : 0)
+            .width(min: titleWidth.min, ideal: titleWidth.ideal, max: titleWidth.max)
+            .customizationID(ColumnVisibilityStore.Column.title.customizationID)
 
             TableColumn("Date", value: \Session.modifiedAt) { s in
                 // Both strings come from DateCellStrings, memoized per (session id,
                 // modifiedAt, current minute) -- avoids recomputing the lock-guarded
                 // relative formatter and the absolute Date.FormatStyle string on every
                 // body pass during fast scroll (see DateCellStrings doc comment above).
-                let display = SessionIndexer.ModifiedDisplay(rawValue: modifiedDisplayRaw) ?? .relative
                 let strings = DateCellStrings.strings(for: s)
-                let primary = (display == .relative) ? strings.relative : strings.absolute
-                let helpText = (display == .relative) ? strings.absolute : strings.relative
+                let primary = (modifiedDisplay == .relative) ? strings.relative : strings.absolute
+                let helpText = (modifiedDisplay == .relative) ? strings.absolute : strings.relative
                 Text(primary)
                     .font(.system(size: 13, weight: .regular, design: .monospaced))
                     .foregroundStyle(UnifiedSessionsStyle.timestampColor)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
                     .help(helpText)
             }
-            .width(min: showModified ? 120 : 0,
-                   ideal: showModified ? 120 : 0,
-                   max: showModified ? 140 : 0)
+            .width(min: dateWidth.min, ideal: dateWidth.ideal, max: dateWidth.max)
+            .customizationID(ColumnVisibilityStore.Column.modified.customizationID)
 
             TableColumn("Project", value: \Session.rowRepoDisplay) { s in
                 let display: String = {
@@ -1230,18 +1243,18 @@ struct UnifiedSessionsView: View {
                     worktree: isNestedHierarchyRow ? nil : s.rowProjectWorktreeDisplayName
                 )
             }
-            .width(min: showProject ? 120 : 0,
-                   ideal: showProject ? 160 : 0,
-                   max: showProject ? 240 : 0)
+            .width(min: projectWidth.min, ideal: projectWidth.ideal, max: projectWidth.max)
+            .customizationID(ColumnVisibilityStore.Column.project.customizationID)
 
             TableColumn("Msgs", value: \Session.messageCount) { s in
                 Text(String(s.messageCount))
                     .font(.system(size: 13, weight: .regular, design: .monospaced))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
             }
-            .width(min: showMsgs ? 64 : 0,
-                   ideal: showMsgs ? 64 : 0,
-                   max: showMsgs ? 80 : 0)
+            .width(min: msgsWidth.min, ideal: msgsWidth.ideal, max: msgsWidth.max)
+            .customizationID(ColumnVisibilityStore.Column.messages.customizationID)
 
             // File size column
             TableColumn("Size", value: \Session.fileSizeSortKey) { s in
@@ -1252,17 +1265,27 @@ struct UnifiedSessionsView: View {
                 Text(display)
                     .font(.system(size: 13, weight: .regular, design: .monospaced))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
             }
-            .width(min: showSizeColumn ? 72 : 0, ideal: showSizeColumn ? 80 : 0, max: showSizeColumn ? 100 : 0)
+            .width(min: sizeWidth.min, ideal: sizeWidth.ideal, max: sizeWidth.max)
+            .customizationID(ColumnVisibilityStore.Column.size.customizationID)
 
             // Removed separate Refresh column to avoid churn
 	        }
-	        .id(UnifiedTableIdentityPolicy.tableIdentity(columnLayoutID: columnLayoutID, reorderGeneration: tableReorderGeneration))
+	        .id(tableIdentity)
 	        .background(
                 SessionTableScrollBridge(
                     targetRowIndex: selectedRowIndexInCachedRows,
                     expectedRowCount: cachedRows.count,
                     scrollToken: scrollToSelectionToken
+                )
+            )
+            .background(
+                SessionTableColumnBridge(
+                    columnVisibility: columnVisibility,
+                    modifiedDisplay: modifiedDisplay,
+                    tableIdentity: tableIdentity
                 )
             )
 	        .tableStyle(.inset(alternatesRowBackgrounds: false))
@@ -1527,10 +1550,7 @@ struct UnifiedSessionsView: View {
 						}
 					}
 				}
-        .onChange(of: columnVisibility.changeToken) { _, _ in refreshColumnLayout() }
-        .onChange(of: showSourceColumn) { _, _ in refreshColumnLayout() }
-        .onChange(of: showSizeColumn) { _, _ in refreshColumnLayout() }
-        .onChange(of: showStarColumn) { _, _ in refreshColumnLayout() }
+        .onChange(of: columnVisibility.layoutResetToken) { _, _ in refreshColumnLayout() }
         .onChange(of: searchCoordinator.isRunning) { _, _ in
             updateCachedRows()
             let q = unified.queryDraft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -3419,8 +3439,7 @@ struct UnifiedSessionsView: View {
     }
 
 	    private func refreshColumnLayout() {
-		        columnLayoutID = UUID()
-		        updateCachedRows()
+	        updateCachedRows()
 	        ensureDefaultSelectionIfNeeded()
 	        refreshSelectionSourceFromCachedRows()
 	    }
@@ -3445,7 +3464,7 @@ struct UnifiedSessionsView: View {
 
     @ViewBuilder
     private func cellFavorite(for session: Session) -> some View {
-        if showStarColumn {
+        if columnVisibility.showStarColumn {
             Button(action: { unified.toggleFavorite(session) }) {
                 Image(systemName: session.isFavorite ? "star.fill" : "star")
                     .imageScale(.medium)
@@ -3515,6 +3534,8 @@ struct UnifiedSessionsView: View {
             Text(label)
                 .font(.system(size: 12, weight: isSubagentRow ? .light : .regular, design: .monospaced))
                 .foregroundStyle(isSubagentRow ? rowTextColor.opacity(0.7) : rowTextColor)
+                .lineLimit(1)
+                .truncationMode(.tail)
             ForEach(surfacePills, id: \.identity) { surfacePill in
                 Text(surfacePill.label)
                     .font(surfacePill.font)
@@ -3832,8 +3853,8 @@ struct UnifiedSessionsView: View {
         }
     }
 
-    /// What double-click, Return, Command-O and the row button do: go back to the chat
-    /// wherever it lives. Runs for every visible row, so it avoids reading files.
+    /// What double-click, Return and Command-O do: go back to the chat wherever it lives.
+    /// Avoids reading files when called from row actions or menu state updates.
     private func rowOpenAction(for session: Session) -> RowOpenAction? {
         if session.source == .codex { return session.isSideChat ? nil : .codexDesktop }
         // Neither app can open one particular chat, so bring the app forward.
@@ -4846,8 +4867,8 @@ private enum RowOpenAction: Equatable {
     case codexDesktop, resume, focusTerminal, runningElsewhere, antigravityApp, claudeApp
 }
 
-/// One double-click can reach the row twice (the title cell and the table, or two clicks
-/// on the row button). Only the first request for a chat should open or resume it.
+/// One double-click can reach the row twice (the title cell and the table). Only the
+/// first request for a chat should open or resume it.
 @MainActor
 private enum OpenThrottle {
     private static var last: (id: String, at: Date)?
@@ -4871,9 +4892,6 @@ private struct SessionTitleCell: View, Equatable {
     let sideChatParentContext: String?
     let isExpanded: Bool
     let onToggleExpand: ((String) -> Void)?
-    let isSelected: Bool
-    let openAction: RowOpenAction?
-    let onOpen: () -> Void
     @State private var hover: Bool = false
 
     static func == (lhs: SessionTitleCell, rhs: SessionTitleCell) -> Bool {
@@ -4893,8 +4911,6 @@ private struct SessionTitleCell: View, Equatable {
             && lhs.rowMeta == rhs.rowMeta
             && lhs.sideChatParentContext == rhs.sideChatParentContext
             && lhs.isExpanded == rhs.isExpanded
-            && lhs.isSelected == rhs.isSelected
-            && lhs.openAction == rhs.openAction
     }
 
     var body: some View {
@@ -5021,10 +5037,6 @@ private struct SessionTitleCell: View, Equatable {
             .background(Color.clear)
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if let openAction, hover || isSelected {
-                openButton(openAction)
-            }
-
             if session.source == .antigravity {
                 AntigravityPreviewRefreshButton(
                     indexer: antigravityIndexer,
@@ -5034,38 +5046,6 @@ private struct SessionTitleCell: View, Equatable {
             }
         }
         .onHover { hover = $0 }
-    }
-
-    @ViewBuilder
-    private func openButton(_ action: RowOpenAction) -> some View {
-        switch action {
-        case .codexDesktop:
-            openButton("Open in Codex", symbol: "arrow.up.forward.app", help: "Open this chat in Codex Desktop (⌘O)")
-        case .resume:
-            openButton("Resume", symbol: "terminal", help: "Resume in \(CodexLaunchMode.selectedResumeTerminalTitle())")
-        case .focusTerminal:
-            openButton("Focus in iTerm2", symbol: "terminal", help: "Focus in iTerm2")
-        case .antigravityApp:
-            openButton("Open Antigravity", symbol: "macwindow", help: "Open Antigravity")
-        case .claudeApp:
-            openButton("Open Claude", symbol: "macwindow", help: "Open Claude")
-        case .runningElsewhere:
-            EmptyView()
-        }
-    }
-
-    private func openButton(_ title: LocalizedStringKey, symbol: String, help: LocalizedStringKey) -> some View {
-        Button(action: onOpen) {
-            Label(title, systemImage: symbol)
-                .labelStyle(.titleAndIcon)
-                .font(.system(size: 11, weight: .medium))
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
-        // The list tints with the selection colour, which hides the label on a selected row.
-        .tint(isSelected ? Color.white : nil)
-        .fixedSize()
-        .help(help)
     }
 
     private var displayTitle: String {
@@ -7003,6 +6983,135 @@ private struct SessionTableScrollBridge: NSViewRepresentable {
             queue.append(contentsOf: node.subviews)
         }
         return fallback
+    }
+}
+
+/// Bridges the SwiftUI `Table`'s backing `NSTableView` so columns resize independently
+/// (Finder-style `.noColumnAutoresizing`) instead of uniformly stretching/squishing
+/// neighbors, and preserves exact column widths across sorts, pane resizes, and relaunches.
+struct SessionTableColumnBridge: NSViewRepresentable {
+    let columnVisibility: ColumnVisibilityStore
+    let modifiedDisplay: SessionIndexer.ModifiedDisplay
+    let tableIdentity: String
+
+    final class Coordinator: NSObject {
+        weak var observedTable: NSTableView?
+        var resizeObserver: NSObjectProtocol?
+        var isRestoring = false
+        var lastModifiedDisplay: SessionIndexer.ModifiedDisplay?
+        var observedResetToken: UUID?
+        weak var columnVisibility: ColumnVisibilityStore?
+
+        deinit {
+            if let resizeObserver {
+                NotificationCenter.default.removeObserver(resizeObserver)
+            }
+        }
+
+        func configure(
+            tableView: NSTableView,
+            columnVisibility: ColumnVisibilityStore,
+            modifiedDisplay: SessionIndexer.ModifiedDisplay
+        ) {
+            self.columnVisibility = columnVisibility
+            if observedTable !== tableView {
+                if let resizeObserver {
+                    NotificationCenter.default.removeObserver(resizeObserver)
+                }
+                observedTable = tableView
+                observedResetToken = columnVisibility.layoutResetToken
+                isRestoring = true
+                tableView.columnAutoresizingStyle = .noColumnAutoresizing
+                applyWidths(to: tableView, columnVisibility: columnVisibility, modifiedDisplay: modifiedDisplay)
+                isRestoring = false
+                lastModifiedDisplay = modifiedDisplay
+
+                resizeObserver = NotificationCenter.default.addObserver(
+                    forName: NSTableView.columnDidResizeNotification,
+                    object: tableView,
+                    queue: .main
+                ) { [weak self, weak tableView] note in
+                    guard let self, let tableView, !self.isRestoring else { return }
+                    guard let store = self.columnVisibility, self.observedResetToken == store.layoutResetToken else {
+                        return
+                    }
+                    guard tableView.columnAutoresizingStyle == .noColumnAutoresizing else { return }
+                    guard let tableColumn = note.userInfo?["NSTableColumn"] as? NSTableColumn else { return }
+                    guard let column = ColumnVisibilityStore.Column.fromHeaderTitle(tableColumn.title) else { return }
+                    store.recordUserWidth(tableColumn.width, for: column)
+                }
+            } else {
+                if tableView.columnAutoresizingStyle != .noColumnAutoresizing {
+                    tableView.columnAutoresizingStyle = .noColumnAutoresizing
+                }
+                if lastModifiedDisplay != modifiedDisplay {
+                    lastModifiedDisplay = modifiedDisplay
+                    if columnVisibility.savedWidth(for: .modified) == nil,
+                       let dateCol = tableView.tableColumns.first(where: {
+                           ColumnVisibilityStore.Column.fromHeaderTitle($0.title) == .modified
+                       }) {
+                        isRestoring = true
+                        let spec = ColumnVisibilityStore.Column.modified.widthSpec(modifiedDisplay: modifiedDisplay)
+                        dateCol.width = min(max(spec.ideal, dateCol.minWidth), dateCol.maxWidth)
+                        isRestoring = false
+                    }
+                }
+            }
+        }
+
+        private func applyWidths(
+            to tableView: NSTableView,
+            columnVisibility: ColumnVisibilityStore,
+            modifiedDisplay: SessionIndexer.ModifiedDisplay
+        ) {
+            for tableColumn in tableView.tableColumns {
+                guard let column = ColumnVisibilityStore.Column.fromHeaderTitle(tableColumn.title) else {
+                    continue
+                }
+                let target = columnVisibility.effectiveWidth(for: column, modifiedDisplay: modifiedDisplay)
+                tableColumn.width = min(max(target, tableColumn.minWidth), tableColumn.maxWidth)
+            }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        view.isHidden = true
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        let store = columnVisibility
+        let display = modifiedDisplay
+        let coordinator = context.coordinator
+        DispatchQueue.main.async { [weak nsView] in
+            guard let nsView, let tableView = Self.findSessionTableView(from: nsView) else {
+                return
+            }
+            coordinator.configure(tableView: tableView, columnVisibility: store, modifiedDisplay: display)
+        }
+    }
+
+    static func findSessionTableView(from anchor: NSView) -> NSTableView? {
+        var current: NSView? = anchor.superview
+        for _ in 0..<8 {
+            guard let container = current else { break }
+            var queue: [NSView] = [container]
+            while !queue.isEmpty {
+                let node = queue.removeFirst()
+                if let tv = node as? NSTableView,
+                   !(tv is BlockTableView),
+                   tv.tableColumns.contains(where: { ColumnVisibilityStore.Column.fromHeaderTitle($0.title) != nil }) {
+                    return tv
+                }
+                queue.append(contentsOf: node.subviews)
+            }
+            if container is NSSplitView { break }
+            current = container.superview
+        }
+        return nil
     }
 }
 
