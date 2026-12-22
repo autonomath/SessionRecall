@@ -112,14 +112,21 @@ final class ColumnVisibilityStoreTests: XCTestCase {
         XCTAssertFalse(store.showModifiedColumn)
 
         let dateTextWidth = ("2 days ago" as NSString).size(
-            withAttributes: [.font: NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)]
+            withAttributes: [.font: SessionListTypography.tabularMetadataNSFont]
         ).width
         let relativeSpec = ColumnVisibilityStore.Column.modified.widthSpec(modifiedDisplay: .relative)
         let absoluteSpec = ColumnVisibilityStore.Column.modified.widthSpec(modifiedDisplay: .absolute)
         XCTAssertLessThan(relativeSpec.min, dateTextWidth)
-        XCTAssertLessThan(relativeSpec.ideal, 120)
+        XCTAssertGreaterThan(relativeSpec.ideal, dateTextWidth)
+        XCTAssertLessThan(relativeSpec.ideal, 90)
         XCTAssertGreaterThan(absoluteSpec.ideal, relativeSpec.ideal)
         XCTAssertGreaterThanOrEqual(absoluteSpec.max, 240)
+
+        // Default non-Session widths should be compact enough that Session keeps ample room.
+        let nonTitleIdealSum = ColumnVisibilityStore.Column.allCases
+            .filter { $0 != .title }
+            .reduce(CGFloat(0)) { $0 + $1.widthSpec(modifiedDisplay: .relative).ideal }
+        XCTAssertLessThanOrEqual(nonTitleIdealSum, 420)
 
         store.recordUserWidth(44, for: .modified)
         store.recordUserWidth(5, for: .project)
@@ -260,11 +267,12 @@ final class ColumnVisibilityStoreTests: XCTestCase {
         XCTAssertEqual(dateCol.width, ColumnVisibilityStore.Column.modified.widthSpec(modifiedDisplay: .relative).ideal, accuracy: 0.5)
 
         // Shrink Date smaller than text (42 pt) and reorder Date before Session.
+        let oldDateWidth = Double(dateCol.width)
         dateCol.width = 42
         NotificationCenter.default.post(
             name: NSTableView.columnDidResizeNotification,
             object: tableView,
-            userInfo: ["NSTableColumn": dateCol, "NSOldWidth": 96.0]
+            userInfo: ["NSTableColumn": dateCol, "NSOldWidth": oldDateWidth]
         )
         pump()
         tableView.moveColumn(dateIndex, toColumn: 0)
@@ -323,5 +331,385 @@ final class ColumnVisibilityStoreTests: XCTestCase {
         XCTAssertEqual(resetTable.tableColumns[1].width, ColumnVisibilityStore.Column.modified.widthSpec(modifiedDisplay: .relative).ideal, accuracy: 0.5)
         XCTAssertFalse(resetTable.tableColumns.contains(where: \.isHidden))
         XCTAssertNil(relaunchedStore.savedWidth(for: .modified))
+    }
+
+    func testMigratesNonDefaultWidthsFromTableCustomizationWhenWidthsKeyMissing() throws {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let payload: [String: Any] = [
+            "perColumnState": [
+                ["base": ["explicit": ["_0": "star"]]], ["currentWidth": 24],
+                ["base": ["explicit": ["_0": "source"]]], ["currentWidth": 96],
+                ["base": ["explicit": ["_0": "messages"]]], ["currentWidth": 37],
+                ["base": ["explicit": ["_0": "modified"]]], ["currentWidth": 67],
+                ["base": ["explicit": ["_0": "title"]]], ["currentWidth": 431],
+                ["base": ["explicit": ["_0": "project"]]], ["currentWidth": 97],
+                ["base": ["explicit": ["_0": "size"]]], ["currentWidth": 52]
+            ]
+        ]
+        let data = try JSONSerialization.data(withJSONObject: payload)
+        defaults.set(data, forKey: PreferencesKey.Unified.tableColumnCustomization)
+
+        let store = ColumnVisibilityStore(defaults: defaults)
+        XCTAssertNil(store.savedWidth(for: .star))
+        XCTAssertNil(store.savedWidth(for: .source))
+        XCTAssertNil(store.savedWidth(for: .title))
+        XCTAssertEqual(store.savedWidth(for: .messages), 37)
+        XCTAssertEqual(store.savedWidth(for: .modified), 67)
+        XCTAssertEqual(store.savedWidth(for: .project), 97)
+        XCTAssertEqual(store.savedWidth(for: .size), 52)
+    }
+
+    func testLayoutSolverExpandsAndShrinksOnlySessionAndRecoversAfterNarrowSqueeze() {
+        let specs: [SessionTableColumnLayout.ColumnSpec] = [
+            .init(column: .star, minWidth: 24, maxWidth: 64, targetWidth: 36),
+            .init(column: .source, minWidth: 24, maxWidth: 240, targetWidth: 100),
+            .init(column: .messages, minWidth: 24, maxWidth: 160, targetWidth: 51),
+            .init(column: .modified, minWidth: 24, maxWidth: 280, targetWidth: 67),
+            .init(column: .title, minWidth: 60, maxWidth: 10_000, targetWidth: 320),
+            .init(column: .project, minWidth: 24, maxWidth: 500, targetWidth: 106),
+            .init(column: .size, minWidth: 24, maxWidth: 180, targetWidth: 52)
+        ]
+
+        // Wide viewport: only Session absorbs the extra width; non-flex columns stay exact.
+        let wide = SessionTableColumnLayout.solveWidths(specs: specs, flexColumn: .title, availableColumnWidth: 900)
+        XCTAssertEqual(wide[.star]!, 36, accuracy: 0.01)
+        XCTAssertEqual(wide[.source]!, 100, accuracy: 0.01)
+        XCTAssertEqual(wide[.messages]!, 51, accuracy: 0.01)
+        XCTAssertEqual(wide[.modified]!, 67, accuracy: 0.01)
+        XCTAssertEqual(wide[.project]!, 106, accuracy: 0.01)
+        XCTAssertEqual(wide[.size]!, 52, accuracy: 0.01)
+        XCTAssertEqual(wide[.title]!, 488, accuracy: 0.01)
+        XCTAssertEqual(wide.values.reduce(0, +), 900, accuracy: 0.01)
+
+        // Expanded further: Session grows by +300, everything else unchanged.
+        let wider = SessionTableColumnLayout.solveWidths(specs: specs, flexColumn: .title, availableColumnWidth: 1200)
+        XCTAssertEqual(wider[.title]!, 788, accuracy: 0.01)
+        XCTAssertEqual(wider[.size]!, 52, accuracy: 0.01)
+        XCTAssertEqual(wider[.project]!, 106, accuracy: 0.01)
+        XCTAssertEqual(wider.values.reduce(0, +), 1200, accuracy: 0.01)
+
+        // Compressed still above nonFlexSum + Session.min (412 + 60 = 472): only Session shrinks.
+        let compact = SessionTableColumnLayout.solveWidths(specs: specs, flexColumn: .title, availableColumnWidth: 520)
+        XCTAssertEqual(compact[.title]!, 108, accuracy: 0.01)
+        XCTAssertEqual(compact[.project]!, 106, accuracy: 0.01)
+        XCTAssertEqual(compact[.size]!, 52, accuracy: 0.01)
+        XCTAssertEqual(compact.values.reduce(0, +), 520, accuracy: 0.01)
+
+        // Very narrow squeeze (< 472): Session stays at min (60) and non-flex columns compress proportionally to fit.
+        let squeezed = SessionTableColumnLayout.solveWidths(specs: specs, flexColumn: .title, availableColumnWidth: 340)
+        XCTAssertEqual(squeezed[.title]!, 60, accuracy: 0.01)
+        XCTAssertGreaterThanOrEqual(squeezed[.project]!, 24)
+        XCTAssertLessThan(squeezed[.project]!, 106)
+        XCTAssertEqual(squeezed.values.reduce(0, +), 340, accuracy: 0.01)
+
+        // Expanding back restores exact non-flex targets without drift.
+        let restored = SessionTableColumnLayout.solveWidths(specs: specs, flexColumn: .title, availableColumnWidth: 900)
+        XCTAssertEqual(restored, wide)
+    }
+
+    func testUserResizeSolverKeepsRightmostEdgeAnchoredAcrossAllDividerPositions() {
+        let baseColumns: [SessionTableColumnLayout.LiveColumn] = [
+            .init(column: .modified, minWidth: 24, maxWidth: 280, currentWidth: 67),
+            .init(column: .title, minWidth: 60, maxWidth: 10_000, currentWidth: 400),
+            .init(column: .project, minWidth: 24, maxWidth: 500, currentWidth: 106),
+            .init(column: .size, minWidth: 24, maxWidth: 180, currentWidth: 52)
+        ]
+
+        // 1. Resize column to the LEFT of Session (Date +20 -> trailingGap -20): Session shrinks by 20.
+        var cols1 = baseColumns
+        cols1[0] = .init(column: .modified, minWidth: 24, maxWidth: 280, currentWidth: 87)
+        let res1 = SessionTableColumnLayout.solveUserResize(
+            columns: cols1,
+            resizedColumn: .modified,
+            oldWidth: 67,
+            flexColumn: .title,
+            trailingGap: -20
+        )
+        XCTAssertEqual(res1.widthUpdates[.title] ?? 0, 380, accuracy: 0.01)
+        XCTAssertEqual(res1.widthsToPersist[.modified] ?? 0, 87, accuracy: 0.01)
+        XCTAssertNil(res1.widthsToPersist[.title])
+        XCTAssertFalse(res1.needsDeferredRefit)
+
+        // 2. Resize Session divider LEFT by -30 (trailingGap +30): Project absorbs +30, Size stays pinned.
+        var cols2 = baseColumns
+        cols2[1] = .init(column: .title, minWidth: 60, maxWidth: 10_000, currentWidth: 370)
+        let res2 = SessionTableColumnLayout.solveUserResize(
+            columns: cols2,
+            resizedColumn: .title,
+            oldWidth: 400,
+            flexColumn: .title,
+            trailingGap: 30
+        )
+        XCTAssertEqual(res2.widthUpdates[.project] ?? 0, 136, accuracy: 0.01)
+        XCTAssertEqual(res2.widthsToPersist[.project] ?? 0, 136, accuracy: 0.01)
+        XCTAssertNil(res2.widthsToPersist[.title])
+        XCTAssertNil(res2.widthUpdates[.size])
+        XCTAssertFalse(res2.needsDeferredRefit)
+
+        // 3. Resize Project divider LEFT by -20 (trailingGap +20): Size absorbs +20, Session untouched.
+        var cols3 = baseColumns
+        cols3[2] = .init(column: .project, minWidth: 24, maxWidth: 500, currentWidth: 86)
+        let res3 = SessionTableColumnLayout.solveUserResize(
+            columns: cols3,
+            resizedColumn: .project,
+            oldWidth: 106,
+            flexColumn: .title,
+            trailingGap: 20
+        )
+        XCTAssertEqual(res3.widthUpdates[.size] ?? 0, 72, accuracy: 0.01)
+        XCTAssertEqual(res3.widthsToPersist[.project] ?? 0, 86, accuracy: 0.01)
+        XCTAssertEqual(res3.widthsToPersist[.size] ?? 0, 72, accuracy: 0.01)
+        XCTAssertNil(res3.widthUpdates[.title])
+        XCTAssertFalse(res3.needsDeferredRefit)
+
+        // 4. Resize rightmost non-flex column (Size): persists Size and schedules deferred refit.
+        var cols4 = baseColumns
+        cols4[3] = .init(column: .size, minWidth: 24, maxWidth: 180, currentWidth: 72)
+        let res4 = SessionTableColumnLayout.solveUserResize(
+            columns: cols4,
+            resizedColumn: .size,
+            oldWidth: 52,
+            flexColumn: .title,
+            trailingGap: -20
+        )
+        XCTAssertEqual(res4.widthsToPersist[.size] ?? 0, 72, accuracy: 0.01)
+        XCTAssertTrue(res4.needsDeferredRefit)
+    }
+
+    @MainActor
+    func testRightmostColumnStaysAnchoredToTrailingEdgeWhileSessionExpandsAndShrinks() {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let store = ColumnVisibilityStore(defaults: defaults)
+        store.recordUserWidth(51, for: .messages)
+        store.recordUserWidth(67, for: .modified)
+        store.recordUserWidth(106, for: .project)
+        store.recordUserWidth(52, for: .size)
+
+        let rows = (0..<30).map { index in
+            Session(
+                id: "s\(index)",
+                source: .codex,
+                startTime: Date(timeIntervalSinceNow: -Double(index + 2) * 3600),
+                endTime: Date(timeIntervalSinceNow: -Double(index + 1) * 3600),
+                model: nil,
+                filePath: "/tmp/s\(index).jsonl",
+                eventCount: 4,
+                events: [],
+                cwd: "/tmp/DemoRepo",
+                repoName: "DemoRepo",
+                lightweightTitle: "Session row \(index)"
+            )
+        }
+
+        struct FullHarnessView: View {
+            @ObservedObject var store: ColumnVisibilityStore
+            let rows: [Session]
+
+            private var customizationBinding: Binding<TableColumnCustomization<Session>> {
+                Binding(
+                    get: {
+                        _ = store.customizationRevision
+                        return store.tableCustomization
+                    },
+                    set: { store.applyTableCustomization($0) }
+                )
+            }
+
+            var body: some View {
+                let starW = ColumnVisibilityStore.Column.star.widthSpec()
+                let sourceW = ColumnVisibilityStore.Column.source.widthSpec()
+                let titleW = ColumnVisibilityStore.Column.title.widthSpec()
+                let dateW = ColumnVisibilityStore.Column.modified.widthSpec()
+                let projectW = ColumnVisibilityStore.Column.project.widthSpec()
+                let msgsW = ColumnVisibilityStore.Column.messages.widthSpec()
+                let sizeW = ColumnVisibilityStore.Column.size.widthSpec()
+                let tableIdentity = UnifiedTableIdentityPolicy.tableIdentity(
+                    columnLayoutID: store.layoutResetToken,
+                    reorderGeneration: 0
+                )
+                Table(rows, columnCustomization: customizationBinding) {
+                    TableColumn("★") { _ in Text("★") }
+                        .width(min: starW.min, ideal: starW.ideal, max: starW.max)
+                        .customizationID(ColumnVisibilityStore.Column.star.customizationID)
+                    TableColumn("Agent") { _ in Text("Codex") }
+                        .width(min: sourceW.min, ideal: sourceW.ideal, max: sourceW.max)
+                        .customizationID(ColumnVisibilityStore.Column.source.customizationID)
+                    TableColumn("Session") { (s: Session) in Text(s.listTitle).lineLimit(1) }
+                        .width(min: titleW.min, ideal: titleW.ideal, max: titleW.max)
+                        .customizationID(ColumnVisibilityStore.Column.title.customizationID)
+                    TableColumn("Date") { (s: Session) in Text(s.modifiedRelative).lineLimit(1) }
+                        .width(min: dateW.min, ideal: dateW.ideal, max: dateW.max)
+                        .customizationID(ColumnVisibilityStore.Column.modified.customizationID)
+                    TableColumn("Project") { (s: Session) in Text(s.rowRepoDisplay).lineLimit(1) }
+                        .width(min: projectW.min, ideal: projectW.ideal, max: projectW.max)
+                        .customizationID(ColumnVisibilityStore.Column.project.customizationID)
+                    TableColumn("Msgs") { (s: Session) in Text("\(s.messageCount)").lineLimit(1) }
+                        .width(min: msgsW.min, ideal: msgsW.ideal, max: msgsW.max)
+                        .customizationID(ColumnVisibilityStore.Column.messages.customizationID)
+                    TableColumn("Size") { _ in Text("12 KB").lineLimit(1) }
+                        .width(min: sizeW.min, ideal: sizeW.ideal, max: sizeW.max)
+                        .customizationID(ColumnVisibilityStore.Column.size.customizationID)
+                }
+                .id(tableIdentity)
+                .background(
+                    SessionTableColumnBridge(
+                        columnVisibility: store,
+                        modifiedDisplay: .relative,
+                        tableIdentity: tableIdentity
+                    )
+                )
+                .tableStyle(.inset(alternatesRowBackgrounds: false))
+            }
+        }
+
+        func pump(_ seconds: TimeInterval = 0.15) {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds))
+        }
+
+        func findTable(in root: NSView) -> NSTableView? {
+            var queue: [NSView] = [root]
+            while !queue.isEmpty {
+                let node = queue.removeFirst()
+                if let tv = node as? NSTableView { return tv }
+                queue.append(contentsOf: node.subviews)
+            }
+            return nil
+        }
+
+        func column(_ col: ColumnVisibilityStore.Column, in tv: NSTableView) -> NSTableColumn {
+            tv.tableColumns.first { ColumnVisibilityStore.Column.fromHeaderTitle($0.title) == col }!
+        }
+
+        func assertRightmostAnchored(_ tv: NSTableView, file: StaticString = #filePath, line: UInt = #line) {
+            let visible = tv.tableColumns.enumerated().filter { !$0.element.isHidden }
+            guard let firstIdx = visible.first?.offset, let lastIdx = visible.last?.offset,
+                  let scrollView = tv.enclosingScrollView else {
+                return XCTFail("Missing table scroll view or visible columns", file: file, line: line)
+            }
+            let firstRect = tv.rect(ofColumn: firstIdx)
+            let lastRect = tv.rect(ofColumn: lastIdx)
+            let viewportWidth = scrollView.contentView.bounds.width
+            XCTAssertEqual(
+                lastRect.maxX,
+                viewportWidth - firstRect.minX,
+                accuracy: 1.5,
+                "Rightmost column should stay anchored to trailing edge",
+                file: file,
+                line: line
+            )
+            XCTAssertTrue(
+                scrollView.horizontalScroller?.isHidden ?? true,
+                "Horizontal scrollbar should stay hidden while columns fit",
+                file: file,
+                line: line
+            )
+        }
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1000, height: 220),
+            styleMask: [.titled, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        let host = NSHostingView(rootView: FullHarnessView(store: store, rows: rows))
+        host.frame = window.contentView!.bounds
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        pump(0.25)
+
+        guard let tv = findTable(in: host) else {
+            return XCTFail("Expected SwiftUI Table to create an NSTableView")
+        }
+
+        // Initial 1000 pt window: rightmost column (Size) anchored right; non-flex widths exact.
+        assertRightmostAnchored(tv)
+        let initialSessionWidth = column(.title, in: tv).width
+        let defaultStarIdeal = ColumnVisibilityStore.Column.star.widthSpec().ideal
+        let defaultSourceIdeal = ColumnVisibilityStore.Column.source.widthSpec().ideal
+        XCTAssertEqual(column(.star, in: tv).width, defaultStarIdeal, accuracy: 0.5)
+        XCTAssertEqual(column(.source, in: tv).width, defaultSourceIdeal, accuracy: 0.5)
+        XCTAssertEqual(column(.modified, in: tv).width, 67, accuracy: 0.5)
+        XCTAssertEqual(column(.project, in: tv).width, 106, accuracy: 0.5)
+        XCTAssertEqual(column(.messages, in: tv).width, 51, accuracy: 0.5)
+        XCTAssertEqual(column(.size, in: tv).width, 52, accuracy: 0.5)
+
+        // Expand window by +300 pt: ONLY Session grows by +300; Size stays stuck to right edge.
+        window.setContentSize(NSSize(width: 1300, height: 220))
+        host.frame = window.contentView!.bounds
+        host.layoutSubtreeIfNeeded()
+        pump()
+        assertRightmostAnchored(tv)
+        XCTAssertEqual(column(.title, in: tv).width, initialSessionWidth + 300, accuracy: 1.5)
+        XCTAssertEqual(column(.project, in: tv).width, 106, accuracy: 0.5)
+        XCTAssertEqual(column(.size, in: tv).width, 52, accuracy: 0.5)
+
+        // Compress window to 700 pt (-600 from 1300): ONLY Session shrinks by 600; Size stays stuck right.
+        window.setContentSize(NSSize(width: 700, height: 220))
+        host.frame = window.contentView!.bounds
+        host.layoutSubtreeIfNeeded()
+        pump()
+        assertRightmostAnchored(tv)
+        XCTAssertEqual(column(.title, in: tv).width, initialSessionWidth - 300, accuracy: 1.5)
+        XCTAssertEqual(column(.project, in: tv).width, 106, accuracy: 0.5)
+        XCTAssertEqual(column(.size, in: tv).width, 52, accuracy: 0.5)
+
+        // Compress very narrow (450 pt) then expand back to 1000 pt: Size stays anchored and saved widths recover.
+        window.setContentSize(NSSize(width: 450, height: 220))
+        host.frame = window.contentView!.bounds
+        host.layoutSubtreeIfNeeded()
+        pump()
+        assertRightmostAnchored(tv)
+        XCTAssertEqual(column(.title, in: tv).width, 60, accuracy: 0.5)
+
+        window.setContentSize(NSSize(width: 1000, height: 220))
+        host.frame = window.contentView!.bounds
+        host.layoutSubtreeIfNeeded()
+        pump()
+        assertRightmostAnchored(tv)
+        XCTAssertEqual(column(.title, in: tv).width, initialSessionWidth, accuracy: 1.5)
+        XCTAssertEqual(column(.project, in: tv).width, 106, accuracy: 0.5)
+        XCTAssertEqual(column(.size, in: tv).width, 52, accuracy: 0.5)
+
+        // Hide Project in-place: Session immediately expands and Size stays stuck to right edge.
+        let sessionBeforeHide = column(.title, in: tv).width
+        store.showProjectColumn = false
+        pump()
+        assertRightmostAnchored(tv)
+        XCTAssertGreaterThan(column(.title, in: tv).width, sessionBeforeHide + 100)
+        XCTAssertEqual(column(.size, in: tv).width, 52, accuracy: 0.5)
+
+        // Show Project again: Session shrinks back, Project restores 106, Size stays stuck right.
+        store.showProjectColumn = true
+        pump()
+        assertRightmostAnchored(tv)
+        XCTAssertEqual(column(.project, in: tv).width, 106, accuracy: 0.5)
+        XCTAssertEqual(column(.title, in: tv).width, sessionBeforeHide, accuracy: 1.5)
+        XCTAssertEqual(column(.size, in: tv).width, 52, accuracy: 0.5)
+
+        // Real NSOutlineView resize of a column to the left of Session (Agent) persists and keeps Size anchored.
+        let sourceDelta: CGFloat = 30
+        let newSourceWidth = defaultSourceIdeal + sourceDelta
+        column(.source, in: tv).width = newSourceWidth
+        pump()
+        assertRightmostAnchored(tv)
+        XCTAssertEqual(store.savedWidth(for: .source), newSourceWidth)
+        XCTAssertEqual(column(.title, in: tv).width, sessionBeforeHide - sourceDelta, accuracy: 1.5)
+        XCTAssertEqual(column(.size, in: tv).width, 52, accuracy: 0.5)
+
+        // Hiding Session falls back cleanly so the rightmost column stays anchored, then restores when shown.
+        store.showTitleColumn = false
+        pump()
+        assertRightmostAnchored(tv)
+        XCTAssertEqual(column(.size, in: tv).width, 52, accuracy: 0.5)
+
+        store.showTitleColumn = true
+        pump()
+        assertRightmostAnchored(tv)
+        XCTAssertEqual(column(.project, in: tv).width, 106, accuracy: 0.5)
+        XCTAssertEqual(column(.size, in: tv).width, 52, accuracy: 0.5)
     }
 }

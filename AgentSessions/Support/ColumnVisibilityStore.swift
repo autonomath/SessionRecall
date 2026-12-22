@@ -59,29 +59,39 @@ final class ColumnVisibilityStore: ObservableObject {
         func widthSpec(modifiedDisplay: SessionIndexer.ModifiedDisplay = .relative) -> WidthSpec {
             switch self {
             case .star:
-                return WidthSpec(min: 24, ideal: 36, max: 64)
+                return WidthSpec(min: 24, ideal: 24, max: 64)
             case .source:
-                return WidthSpec(min: 24, ideal: 100, max: 240)
+                return WidthSpec(min: 24, ideal: 96, max: 240)
             case .title:
-                return WidthSpec(min: 60, ideal: 320, max: 2000)
+                return WidthSpec(min: 60, ideal: 320, max: 10_000)
             case .modified:
                 switch modifiedDisplay {
                 case .relative:
-                    return WidthSpec(min: 24, ideal: 96, max: 280)
+                    return WidthSpec(min: 24, ideal: 76, max: 280)
                 case .absolute:
-                    return WidthSpec(min: 24, ideal: 140, max: 280)
+                    return WidthSpec(min: 24, ideal: 136, max: 280)
                 }
             case .project:
-                return WidthSpec(min: 24, ideal: 150, max: 500)
+                return WidthSpec(min: 24, ideal: 112, max: 500)
             case .messages:
-                return WidthSpec(min: 24, ideal: 56, max: 160)
+                return WidthSpec(min: 24, ideal: 44, max: 160)
             case .size:
-                return WidthSpec(min: 24, ideal: 72, max: 180)
+                return WidthSpec(min: 24, ideal: 50, max: 180)
             }
         }
 
         static func fromHeaderTitle(_ title: String) -> Column? {
             allCases.first { $0.headerTitle == title }
+        }
+
+        /// Selects the flexible column that expands and shrinks with the table viewport
+        /// so the rightmost visible column remains anchored to the trailing edge.
+        /// Prefers `Session` (`.title`), falling back to `Project` and then the rightmost
+        /// visible column if `Session` is hidden.
+        static func flexibleColumn(in visibleColumns: [Column]) -> Column? {
+            if visibleColumns.contains(.title) { return .title }
+            if visibleColumns.contains(.project) { return .project }
+            return visibleColumns.last
         }
     }
 
@@ -363,7 +373,7 @@ final class ColumnVisibilityStore: ObservableObject {
 
     private static func loadSavedWidths(from defaults: UserDefaults) -> [Column: CGFloat] {
         guard let raw = defaults.dictionary(forKey: PreferencesKey.Unified.tableColumnWidths) else {
-            return [:]
+            return migrateWidthsFromCustomization(in: defaults)
         }
         var result: [Column: CGFloat] = [:]
         for (key, value) in raw {
@@ -383,7 +393,245 @@ final class ColumnVisibilityStore: ObservableObject {
         return result
     }
 
+    /// Best-effort one-time migration for preferences written before `NSOutlineView`'s
+    /// column-resize notification was observed: reads non-default widths for non-flex
+    /// columns from SwiftUI's encoded `TableColumnCustomization` when `tableColumnWidths`
+    /// has not been persisted yet.
+    private static func migrateWidthsFromCustomization(in defaults: UserDefaults) -> [Column: CGFloat] {
+        guard defaults.object(forKey: PreferencesKey.Unified.tableColumnWidths) == nil,
+              let data = defaults.data(forKey: PreferencesKey.Unified.tableColumnCustomization),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let entries = root["perColumnState"] as? [Any] else {
+            return [:]
+        }
+        var result: [Column: CGFloat] = [:]
+        var index = 0
+        while index + 1 < entries.count {
+            defer { index += 2 }
+            guard let keyObj = entries[index] as? [String: Any],
+                  let base = keyObj["base"] as? [String: Any],
+                  let explicit = base["explicit"] as? [String: Any],
+                  let id = explicit["_0"] as? String,
+                  let column = Column(rawValue: id),
+                  column != .title,
+                  let stateObj = entries[index + 1] as? [String: Any],
+                  let widthNumber = stateObj["currentWidth"] as? NSNumber else {
+                continue
+            }
+            let width = CGFloat(widthNumber.doubleValue)
+            guard width.isFinite else { continue }
+            let defaultSpec = column.widthSpec(modifiedDisplay: .relative)
+            let matchesDefault: Bool
+            if column == .modified {
+                let absoluteSpec = column.widthSpec(modifiedDisplay: .absolute)
+                matchesDefault = abs(width - defaultSpec.ideal) < 1.0 || abs(width - absoluteSpec.ideal) < 1.0
+            } else {
+                matchesDefault = abs(width - defaultSpec.ideal) < 1.0
+            }
+            guard !matchesDefault else { continue }
+            result[column] = min(max(width, defaultSpec.min), defaultSpec.max)
+        }
+        return result
+    }
+
     private func notifyChange() {
         changeToken = UUID()
+    }
+}
+
+/// Pure layout math for keeping the session table's rightmost visible column anchored
+/// to the trailing edge of the list pane while `Session` expands and shrinks with width.
+enum SessionTableColumnLayout {
+    struct ColumnSpec: Equatable {
+        let column: ColumnVisibilityStore.Column
+        let minWidth: CGFloat
+        let maxWidth: CGFloat
+        let targetWidth: CGFloat
+    }
+
+    struct LiveColumn: Equatable {
+        let column: ColumnVisibilityStore.Column
+        let minWidth: CGFloat
+        let maxWidth: CGFloat
+        let currentWidth: CGFloat
+    }
+
+    struct UserResizeResolution: Equatable {
+        let widthUpdates: [ColumnVisibilityStore.Column: CGFloat]
+        let widthsToPersist: [ColumnVisibilityStore.Column: CGFloat]
+        let needsDeferredRefit: Bool
+    }
+
+    /// Computes widths for all visible columns so their sum matches `availableColumnWidth`
+    /// (anchoring the rightmost visible column to the trailing edge).
+    ///
+    /// - When `availableColumnWidth >= sum(nonFlex.targetWidth) + flex.minWidth`:
+    ///   every non-flex column keeps its exact target width and `flexColumn` (`Session`)
+    ///   absorbs all remaining width.
+    /// - When `availableColumnWidth < sum(nonFlex.targetWidth) + flex.minWidth`:
+    ///   `flexColumn` stays at `minWidth` and non-flex columns temporarily compress
+    ///   proportionally toward their minimums without mutating persisted widths.
+    static func solveWidths(
+        specs: [ColumnSpec],
+        flexColumn: ColumnVisibilityStore.Column,
+        availableColumnWidth: CGFloat
+    ) -> [ColumnVisibilityStore.Column: CGFloat] {
+        guard !specs.isEmpty else { return [:] }
+        guard let flexSpec = specs.first(where: { $0.column == flexColumn }) else {
+            var fallback: [ColumnVisibilityStore.Column: CGFloat] = [:]
+            for spec in specs {
+                fallback[spec.column] = min(max(spec.targetWidth, spec.minWidth), spec.maxWidth)
+            }
+            return fallback
+        }
+
+        let nonFlex = specs.filter { $0.column != flexColumn }
+        let clampedTargets: [(ColumnSpec, CGFloat)] = nonFlex.map { spec in
+            (spec, min(max(spec.targetWidth, spec.minWidth), spec.maxWidth))
+        }
+        let nonFlexTargetSum = clampedTargets.reduce(CGFloat(0)) { $0 + $1.1 }
+        let flexEffectiveMax = max(flexSpec.maxWidth, availableColumnWidth)
+
+        var result: [ColumnVisibilityStore.Column: CGFloat] = [:]
+
+        if availableColumnWidth >= nonFlexTargetSum + flexSpec.minWidth {
+            for (spec, target) in clampedTargets {
+                result[spec.column] = target
+            }
+            let remaining = availableColumnWidth - nonFlexTargetSum
+            result[flexColumn] = min(max(remaining, flexSpec.minWidth), flexEffectiveMax)
+            return result
+        }
+
+        result[flexColumn] = flexSpec.minWidth
+        let nonFlexBudget = availableColumnWidth - flexSpec.minWidth
+        let nonFlexMinSum = clampedTargets.reduce(CGFloat(0)) { $0 + $1.0.minWidth }
+
+        if nonFlexBudget <= nonFlexMinSum || nonFlexTargetSum <= nonFlexMinSum {
+            for (spec, _) in clampedTargets {
+                result[spec.column] = spec.minWidth
+            }
+            return result
+        }
+
+        let totalSlack = nonFlexTargetSum - nonFlexMinSum
+        let remainingSlack = nonFlexBudget - nonFlexMinSum
+        let ratio = remainingSlack / totalSlack
+        for (spec, target) in clampedTargets {
+            let slack = target - spec.minWidth
+            result[spec.column] = spec.minWidth + slack * ratio
+        }
+        return result
+    }
+
+    /// Resolves a manual column divider drag so the rightmost column stays anchored to
+    /// the trailing edge without moving any column to the left of the dragged divider.
+    static func solveUserResize(
+        columns: [LiveColumn],
+        resizedColumn: ColumnVisibilityStore.Column,
+        oldWidth: CGFloat,
+        flexColumn: ColumnVisibilityStore.Column,
+        trailingGap: CGFloat
+    ) -> UserResizeResolution {
+        guard let resizedIndex = columns.firstIndex(where: { $0.column == resizedColumn }),
+              let flexIndex = columns.firstIndex(where: { $0.column == flexColumn }) else {
+            return UserResizeResolution(widthUpdates: [:], widthsToPersist: [:], needsDeferredRefit: false)
+        }
+
+        let resized = columns[resizedIndex]
+        let delta = resized.currentWidth - oldWidth
+
+        // Rightmost column resized directly: defer refit until drag completes so we
+        // don't shift its leading edge under the cursor while dragging.
+        if resizedIndex == columns.count - 1 {
+            if resizedColumn == flexColumn {
+                return UserResizeResolution(widthUpdates: [:], widthsToPersist: [:], needsDeferredRefit: true)
+            }
+            return UserResizeResolution(
+                widthUpdates: [:],
+                widthsToPersist: [resizedColumn: resized.currentWidth],
+                needsDeferredRefit: true
+            )
+        }
+
+        // Resized a column to the left of the flex column: flex absorbs the delta.
+        if resizedIndex < flexIndex {
+            let flex = columns[flexIndex]
+            let flexEffectiveMax = max(flex.maxWidth, flex.currentWidth + max(trailingGap, 0))
+            let desiredFlex = flex.currentWidth + trailingGap
+            let clampedFlex = min(max(desiredFlex, flex.minWidth), flexEffectiveMax)
+            let flexDelta = clampedFlex - flex.currentWidth
+            let remainingGap = trailingGap - flexDelta
+
+            var updates: [ColumnVisibilityStore.Column: CGFloat] = [:]
+            if abs(flexDelta) > 0.01 {
+                updates[flexColumn] = clampedFlex
+            }
+
+            var finalResizedWidth = resized.currentWidth
+            if remainingGap < -0.01 && delta > 0 {
+                let rollback = min(delta, -remainingGap)
+                finalResizedWidth = max(resized.minWidth, resized.currentWidth - rollback)
+                if abs(finalResizedWidth - resized.currentWidth) > 0.01 {
+                    updates[resizedColumn] = finalResizedWidth
+                }
+            }
+
+            return UserResizeResolution(
+                widthUpdates: updates,
+                widthsToPersist: [resizedColumn: finalResizedWidth],
+                needsDeferredRefit: false
+            )
+        }
+
+        // Resized the flex column itself or a column to its right (with neighbors further
+        // right): trailing neighbors absorb the delta sequentially so the rightmost edge
+        // stays pinned and the dragged divider tracks the cursor 1:1.
+        var remainingGap = trailingGap
+        var updates: [ColumnVisibilityStore.Column: CGFloat] = [:]
+        var persist: [ColumnVisibilityStore.Column: CGFloat] = [:]
+
+        for index in (resizedIndex + 1)..<columns.count {
+            let neighbor = columns[index]
+            let desired = neighbor.currentWidth + remainingGap
+            let clamped = min(max(desired, neighbor.minWidth), neighbor.maxWidth)
+            let applied = clamped - neighbor.currentWidth
+            if abs(applied) > 0.01 {
+                updates[neighbor.column] = clamped
+                if neighbor.column != flexColumn {
+                    persist[neighbor.column] = clamped
+                }
+                remainingGap -= applied
+            }
+            if abs(remainingGap) <= 0.01 { break }
+        }
+
+        var finalResizedWidth = resized.currentWidth
+        if remainingGap < -0.01 && delta > 0 {
+            let rollback = min(delta, -remainingGap)
+            finalResizedWidth = max(resized.minWidth, resized.currentWidth - rollback)
+            if abs(finalResizedWidth - resized.currentWidth) > 0.01 {
+                updates[resizedColumn] = finalResizedWidth
+            }
+        } else if remainingGap > 0.01 && delta < 0 {
+            let rollback = min(-delta, remainingGap)
+            let resizedMax = (resizedColumn == flexColumn)
+                ? max(resized.maxWidth, resized.currentWidth + rollback)
+                : resized.maxWidth
+            finalResizedWidth = min(resizedMax, resized.currentWidth + rollback)
+            if abs(finalResizedWidth - resized.currentWidth) > 0.01 {
+                updates[resizedColumn] = finalResizedWidth
+            }
+        }
+
+        if resizedColumn != flexColumn {
+            persist[resizedColumn] = finalResizedWidth
+        }
+
+        return UserResizeResolution(
+            widthUpdates: updates,
+            widthsToPersist: persist,
+            needsDeferredRefit: false
+        )
     }
 }

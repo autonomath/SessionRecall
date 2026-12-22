@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## SessionRecall 1.5.4 - 2026-12-22
+
+- Replaced the monospaced session-list table fonts with native macOS proportional SF Pro typography (with tabular digits for Date, Msgs, and Size) so titles, search excerpts, and metadata are easier to scan.
+- Anchored the rightmost visible column in the session list flush to the right edge of the pane so expanding or compressing the window shrinks and expands the Session column instead of leaving trailing space or clipping columns.
+- Tightened default column widths to match the proportional typography (`★`, `Agent`, `Date`, `Project`, `Msgs`, `Size`) and fixed column width persistence for SwiftUI's outline-backed table, giving `Session` more room out of the box and after Reset Columns.
+
 ## SessionRecall 1.5.3 - 2026-12-21
 
 - Native column management for the session list: drag column headers to reorder them, right-click any header (or use View → Columns) to show or hide columns in place without rebuilding the table, and resize any column independently—including shrinking Date narrower than its text—with widths preserved across sorts, pane resizes, and relaunches. Reset Columns in Settings or the View menu restores the default layout.

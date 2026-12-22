@@ -242,6 +242,49 @@ private enum CockpitNavigationUserInfoKey {
     static let workingDirectory = "workingDirectory"
 }
 
+/// Proportional macOS typography for the session list table. Monospaced fonts are
+/// reserved for code blocks and command strings in the transcript, not list prose.
+enum SessionListTypography {
+    static let titleFontSize: CGFloat = 13
+    static let sideChatParentFontSize: CGFloat = 11.5
+    static let excerptFontSize: CGFloat = 11.5
+    static let alsoMatchesFontSize: CGFloat = 10.5
+    static let metadataFontSize: CGFloat = 12
+    static let worktreeFontSize: CGFloat = 10.5
+    static let agentFontSize: CGFloat = 12
+    static let badgeFontSize: CGFloat = 10
+    static let childCountFontSize: CGFloat = 11
+    static let inlineActionFontSize: CGFloat = 11
+
+    static func titleFontWeight(hasExcerpt: Bool) -> Font.Weight {
+        hasExcerpt ? .medium : .regular
+    }
+
+    static func titleFont(hasExcerpt: Bool) -> Font {
+        .system(size: titleFontSize, weight: titleFontWeight(hasExcerpt: hasExcerpt))
+    }
+
+    static func agentFont(isSubagentRow: Bool) -> Font {
+        .system(size: agentFontSize, weight: isSubagentRow ? .regular : .medium)
+    }
+
+    static let sideChatParentFont = Font.system(size: sideChatParentFontSize, weight: .regular)
+    static let excerptFont = Font.system(size: excerptFontSize, weight: .regular)
+    static let alsoMatchesFont = Font.system(size: alsoMatchesFontSize, weight: .regular)
+    static let metadataFont = Font.system(size: metadataFontSize, weight: .regular)
+    static let tabularMetadataFont = Font.system(size: metadataFontSize, weight: .regular).monospacedDigit()
+    static let worktreeFont = Font.system(size: worktreeFontSize, weight: .regular)
+    static let badgeFont = Font.system(size: badgeFontSize, weight: .medium)
+    static let badgeEmphasizedFont = Font.system(size: badgeFontSize, weight: .semibold)
+    static let childCountFont = Font.system(size: childCountFontSize, weight: .medium).monospacedDigit()
+    static let inlineActionFont = Font.system(size: inlineActionFontSize, weight: .medium)
+
+    /// Matching AppKit font for measuring Date/numeric column widths in tests and layout helpers.
+    static var tabularMetadataNSFont: NSFont {
+        NSFont.monospacedDigitSystemFont(ofSize: metadataFontSize, weight: .regular)
+    }
+}
+
 private enum UnifiedSessionsStyle {
     static let selectionAccent = Color(hex: "007acc")
     static let timestampColor = Color(hex: "8E8E93")
@@ -1216,7 +1259,7 @@ struct UnifiedSessionsView: View {
                 let primary = (modifiedDisplay == .relative) ? strings.relative : strings.absolute
                 let helpText = (modifiedDisplay == .relative) ? strings.absolute : strings.relative
                 Text(primary)
-                    .font(.system(size: 13, weight: .regular, design: .monospaced))
+                    .font(SessionListTypography.tabularMetadataFont)
                     .foregroundStyle(UnifiedSessionsStyle.timestampColor)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -1248,7 +1291,7 @@ struct UnifiedSessionsView: View {
 
             TableColumn("Msgs", value: \Session.messageCount) { s in
                 Text(String(s.messageCount))
-                    .font(.system(size: 13, weight: .regular, design: .monospaced))
+                    .font(SessionListTypography.tabularMetadataFont)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -1263,7 +1306,7 @@ struct UnifiedSessionsView: View {
                     return "—"
                 }()
                 Text(display)
-                    .font(.system(size: 13, weight: .regular, design: .monospaced))
+                    .font(SessionListTypography.tabularMetadataFont)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -3532,7 +3575,7 @@ struct UnifiedSessionsView: View {
                     .accessibilityLabel(Text("\(label) \(liveState == .activeWorking ? "active" : "open") session"))
             }
             Text(label)
-                .font(.system(size: 12, weight: isSubagentRow ? .light : .regular, design: .monospaced))
+                .font(SessionListTypography.agentFont(isSubagentRow: isSubagentRow))
                 .foregroundStyle(isSubagentRow ? rowTextColor.opacity(0.7) : rowTextColor)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -3674,7 +3717,7 @@ struct UnifiedSessionsView: View {
         }
 
         var font: Font {
-            let base = Font.system(size: 10, weight: .semibold, design: .monospaced)
+            let base = SessionListTypography.badgeEmphasizedFont
             return isArchived ? base.italic() : base
         }
     }
@@ -4942,13 +4985,13 @@ private struct SessionTitleCell: View, Equatable {
                         .accessibilityLabel("Spawned a workflow")
                 }
                 Text("(\(meta.childCount))")
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .font(SessionListTypography.childCountFont)
                     .foregroundStyle(.secondary)
             }
 
             if showFlatSubagentMarker {
                 Text("sub")
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .font(SessionListTypography.badgeEmphasizedFont)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 1)
                     .background(Color.secondary.opacity(0.12))
@@ -4960,7 +5003,7 @@ private struct SessionTitleCell: View, Equatable {
 
             if session.isSideChat {
                 Text("side")
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .font(SessionListTypography.badgeEmphasizedFont)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 1)
                     .background(Color.green.opacity(0.18))
@@ -4974,7 +5017,7 @@ private struct SessionTitleCell: View, Equatable {
             if isNestedSubagent {
                 if let agentType = session.subagentType, !agentType.isEmpty {
                     Text(WorkflowSubagentBadge.displayLabel(for: agentType))
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .font(SessionListTypography.badgeFont)
                         .padding(.horizontal, 4)
                         .padding(.vertical, 1)
                         .background(Color.purple.opacity(0.15))
@@ -4986,7 +5029,7 @@ private struct SessionTitleCell: View, Equatable {
                 if let abbreviated = ModelNameAbbreviator.abbreviate(
                     SessionInfoMetadataSanitizer.model(session.model, source: session.source)) {
                     Text(abbreviated)
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .font(SessionListTypography.badgeFont)
                         .padding(.horizontal, 4)
                         .padding(.vertical, 1)
                         .background(Color.blue.opacity(0.12))
@@ -4997,7 +5040,7 @@ private struct SessionTitleCell: View, Equatable {
 
             if session.isDeleted {
                 Text("deleted")
-                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .font(SessionListTypography.badgeFont)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 1)
                     .background(Color.red.opacity(0.12))
@@ -5006,15 +5049,15 @@ private struct SessionTitleCell: View, Equatable {
                     .accessibilityLabel("Deleted session")
             }
 
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(displayTitle)
-                        .font(.system(size: 13, weight: .regular, design: .monospaced))
+                        .font(SessionListTypography.titleFont(hasExcerpt: searchHit != nil))
                         .lineLimit(1)
                         .truncationMode(.tail)
                     if session.isSideChat, let sideChatParentContext {
                         Text("of \(sideChatParentContext)")
-                            .font(.system(size: 11, weight: .regular, design: .monospaced))
+                            .font(SessionListTypography.sideChatParentFont)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.tail)
@@ -5022,13 +5065,13 @@ private struct SessionTitleCell: View, Equatable {
                 }
                 if let searchHit {
                     Text(Self.excerptText(searchHit))
-                        .font(.system(size: 11))
+                        .font(SessionListTypography.excerptFont)
                         .lineLimit(min(3, max(1, excerptLines)))
                         .truncationMode(.tail)
                     if showAlso, !searchHit.also.isEmpty {
                         Text(String(localized: "Also in \(searchHit.also.map(\.label).formatted(.list(type: .and)))",
                                     comment: "Search result: other parts of the chat that match too, e.g. Also in Tool calls and Tool output."))
-                            .font(.system(size: 10))
+                            .font(SessionListTypography.alsoMatchesFont)
                             .foregroundStyle(.tertiary)
                             .lineLimit(1)
                     }
@@ -5108,7 +5151,7 @@ private struct AntigravityPreviewRefreshButton: View {
         if indexer.isPreviewStale(id: sessionID) {
             Button(action: { indexer.refreshPreview(id: sessionID) }) {
                 Text("Refresh")
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .font(SessionListTypography.inlineActionFont)
             }
             .buttonStyle(.bordered)
             .tint(.teal)
@@ -5126,13 +5169,14 @@ private struct ProjectCellView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(display)
-                .font(.system(size: 13, weight: .regular, design: .monospaced))
+                .font(SessionListTypography.metadataFont)
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
             if let worktree, !worktree.isEmpty, worktree != display {
                 Text(worktree)
-                    .font(.system(size: 10, weight: .regular, design: .monospaced))
-                    .foregroundStyle(.secondary)
+                    .font(SessionListTypography.worktreeFont)
+                    .foregroundStyle(.tertiary)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
@@ -6986,26 +7030,58 @@ private struct SessionTableScrollBridge: NSViewRepresentable {
     }
 }
 
-/// Bridges the SwiftUI `Table`'s backing `NSTableView` so columns resize independently
-/// (Finder-style `.noColumnAutoresizing`) instead of uniformly stretching/squishing
-/// neighbors, and preserves exact column widths across sorts, pane resizes, and relaunches.
+/// Bridges the SwiftUI `Table`'s backing `NSTableView` so the rightmost visible column
+/// stays anchored to the trailing edge of the list pane while `Session` expands and
+/// shrinks with window/pane resizes, and non-flex column widths persist across sorts,
+/// resizes, visibility toggles, and relaunches.
 struct SessionTableColumnBridge: NSViewRepresentable {
     let columnVisibility: ColumnVisibilityStore
     let modifiedDisplay: SessionIndexer.ModifiedDisplay
     let tableIdentity: String
 
+    final class AnchorView: NSView {
+        var onAttach: (() -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil else { return }
+            DispatchQueue.main.async { [weak self] in
+                self?.onAttach?()
+            }
+        }
+    }
+
     final class Coordinator: NSObject {
         weak var observedTable: NSTableView?
-        var resizeObserver: NSObjectProtocol?
-        var isRestoring = false
-        var lastModifiedDisplay: SessionIndexer.ModifiedDisplay?
-        var observedResetToken: UUID?
+        private var notificationObservers: [NSObjectProtocol] = []
+        private var kvoObservations: [NSKeyValueObservation] = []
+        private var mouseUpMonitor: Any?
+        private var isApplyingLayout = false
+        private var lastAppliedViewportWidth: CGFloat = 0
+        private var lastModifiedDisplay: SessionIndexer.ModifiedDisplay?
+        private var lastChangeToken: UUID?
+        private var observedResetToken: UUID?
+        private var currentModifiedDisplay: SessionIndexer.ModifiedDisplay = .relative
         weak var columnVisibility: ColumnVisibilityStore?
 
         deinit {
-            if let resizeObserver {
-                NotificationCenter.default.removeObserver(resizeObserver)
+            teardownObservers()
+        }
+
+        private func teardownObservers() {
+            for observer in notificationObservers {
+                NotificationCenter.default.removeObserver(observer)
             }
+            notificationObservers.removeAll()
+            for token in kvoObservations {
+                token.invalidate()
+            }
+            kvoObservations.removeAll()
+            if let monitor = mouseUpMonitor {
+                NSEvent.removeMonitor(monitor)
+                mouseUpMonitor = nil
+            }
+            lastAppliedViewportWidth = 0
         }
 
         func configure(
@@ -7014,84 +7090,457 @@ struct SessionTableColumnBridge: NSViewRepresentable {
             modifiedDisplay: SessionIndexer.ModifiedDisplay
         ) {
             self.columnVisibility = columnVisibility
+            self.currentModifiedDisplay = modifiedDisplay
+
             if observedTable !== tableView {
-                if let resizeObserver {
-                    NotificationCenter.default.removeObserver(resizeObserver)
-                }
+                teardownObservers()
                 observedTable = tableView
                 observedResetToken = columnVisibility.layoutResetToken
-                isRestoring = true
-                tableView.columnAutoresizingStyle = .noColumnAutoresizing
-                applyWidths(to: tableView, columnVisibility: columnVisibility, modifiedDisplay: modifiedDisplay)
-                isRestoring = false
                 lastModifiedDisplay = modifiedDisplay
+                lastChangeToken = columnVisibility.changeToken
 
-                resizeObserver = NotificationCenter.default.addObserver(
-                    forName: NSTableView.columnDidResizeNotification,
-                    object: tableView,
-                    queue: .main
-                ) { [weak self, weak tableView] note in
-                    guard let self, let tableView, !self.isRestoring else { return }
-                    guard let store = self.columnVisibility, self.observedResetToken == store.layoutResetToken else {
-                        return
-                    }
-                    guard tableView.columnAutoresizingStyle == .noColumnAutoresizing else { return }
-                    guard let tableColumn = note.userInfo?["NSTableColumn"] as? NSTableColumn else { return }
-                    guard let column = ColumnVisibilityStore.Column.fromHeaderTitle(tableColumn.title) else { return }
-                    store.recordUserWidth(tableColumn.width, for: column)
+                tableView.columnAutoresizingStyle = .noColumnAutoresizing
+                installObservers(for: tableView)
+                refitLayout(for: tableView, columnVisibility: columnVisibility, modifiedDisplay: modifiedDisplay)
+
+                // Catch a late initial layout pass if SwiftUI restores tableCustomization
+                // or finishes laying out the enclosing scroll view on the next runloop turn.
+                DispatchQueue.main.async { [weak self, weak tableView] in
+                    guard let self, let tableView, self.observedTable === tableView,
+                          let store = self.columnVisibility else { return }
+                    self.refitLayout(
+                        for: tableView,
+                        columnVisibility: store,
+                        modifiedDisplay: self.currentModifiedDisplay
+                    )
                 }
             } else {
                 if tableView.columnAutoresizingStyle != .noColumnAutoresizing {
                     tableView.columnAutoresizingStyle = .noColumnAutoresizing
                 }
-                if lastModifiedDisplay != modifiedDisplay {
+                let displayChanged = (lastModifiedDisplay != modifiedDisplay)
+                let visibilityChanged = (lastChangeToken != columnVisibility.changeToken)
+                if displayChanged || visibilityChanged {
                     lastModifiedDisplay = modifiedDisplay
-                    if columnVisibility.savedWidth(for: .modified) == nil,
-                       let dateCol = tableView.tableColumns.first(where: {
-                           ColumnVisibilityStore.Column.fromHeaderTitle($0.title) == .modified
-                       }) {
-                        isRestoring = true
-                        let spec = ColumnVisibilityStore.Column.modified.widthSpec(modifiedDisplay: modifiedDisplay)
-                        dateCol.width = min(max(spec.ideal, dateCol.minWidth), dateCol.maxWidth)
-                        isRestoring = false
-                    }
+                    lastChangeToken = columnVisibility.changeToken
+                    refitLayout(for: tableView, columnVisibility: columnVisibility, modifiedDisplay: modifiedDisplay)
                 }
             }
         }
 
-        private func applyWidths(
-            to tableView: NSTableView,
+        private func installObservers(for tableView: NSTableView) {
+            let resizeHandler: (Notification) -> Void = { [weak self, weak tableView] note in
+                guard let self, let tableView, self.observedTable === tableView else { return }
+                self.handleColumnDidResize(note: note, tableView: tableView)
+            }
+            // SwiftUI's Table is backed by NSOutlineView (SwiftUIOutlineTableView), which
+            // posts NSOutlineView.columnDidResizeNotification rather than NSTableView's.
+            // Observe both so live header drags and plain NSTableView tests are covered.
+            notificationObservers.append(
+                NotificationCenter.default.addObserver(
+                    forName: NSOutlineView.columnDidResizeNotification,
+                    object: tableView,
+                    queue: .main,
+                    using: resizeHandler
+                )
+            )
+            notificationObservers.append(
+                NotificationCenter.default.addObserver(
+                    forName: NSTableView.columnDidResizeNotification,
+                    object: tableView,
+                    queue: .main,
+                    using: resizeHandler
+                )
+            )
+
+            let moveHandler: (Notification) -> Void = { [weak self, weak tableView] _ in
+                guard let self, let tableView, self.observedTable === tableView else { return }
+                DispatchQueue.main.async { [weak self, weak tableView] in
+                    guard let self, let tableView, self.observedTable === tableView,
+                          let store = self.columnVisibility else { return }
+                    self.refitLayout(
+                        for: tableView,
+                        columnVisibility: store,
+                        modifiedDisplay: self.currentModifiedDisplay
+                    )
+                }
+            }
+            notificationObservers.append(
+                NotificationCenter.default.addObserver(
+                    forName: NSOutlineView.columnDidMoveNotification,
+                    object: tableView,
+                    queue: .main,
+                    using: moveHandler
+                )
+            )
+            notificationObservers.append(
+                NotificationCenter.default.addObserver(
+                    forName: NSTableView.columnDidMoveNotification,
+                    object: tableView,
+                    queue: .main,
+                    using: moveHandler
+                )
+            )
+
+            if let scrollView = tableView.enclosingScrollView {
+                let clipView = scrollView.contentView
+                clipView.postsFrameChangedNotifications = true
+                scrollView.postsFrameChangedNotifications = true
+
+                let viewportHandler: (Notification) -> Void = { [weak self, weak tableView] _ in
+                    guard let self, let tableView, self.observedTable === tableView,
+                          let store = self.columnVisibility else { return }
+                    let nextViewportWidth = Self.availableViewportWidth(for: tableView)
+                    guard nextViewportWidth > 0,
+                          abs(nextViewportWidth - self.lastAppliedViewportWidth) > 0.25 else {
+                        return
+                    }
+                    self.refitLayout(
+                        for: tableView,
+                        columnVisibility: store,
+                        modifiedDisplay: self.currentModifiedDisplay
+                    )
+                }
+                notificationObservers.append(
+                    NotificationCenter.default.addObserver(
+                        forName: NSView.frameDidChangeNotification,
+                        object: clipView,
+                        queue: .main,
+                        using: viewportHandler
+                    )
+                )
+                notificationObservers.append(
+                    NotificationCenter.default.addObserver(
+                        forName: NSView.frameDidChangeNotification,
+                        object: scrollView,
+                        queue: .main,
+                        using: viewportHandler
+                    )
+                )
+
+                if let vScroller = scrollView.verticalScroller {
+                    kvoObservations.append(
+                        vScroller.observe(\.isHidden, options: [.old, .new]) { [weak self, weak tableView] _, change in
+                            guard change.oldValue != change.newValue else { return }
+                            DispatchQueue.main.async { [weak self, weak tableView] in
+                                guard let self, let tableView, self.observedTable === tableView,
+                                      let store = self.columnVisibility else { return }
+                                self.refitLayout(
+                                    for: tableView,
+                                    columnVisibility: store,
+                                    modifiedDisplay: self.currentModifiedDisplay
+                                )
+                            }
+                        }
+                    )
+                }
+            }
+
+            for tableColumn in tableView.tableColumns {
+                kvoObservations.append(
+                    tableColumn.observe(\.isHidden, options: [.old, .new]) { [weak self, weak tableView] _, change in
+                        guard change.oldValue != change.newValue else { return }
+                        DispatchQueue.main.async { [weak self, weak tableView] in
+                            guard let self, let tableView, self.observedTable === tableView,
+                                  let store = self.columnVisibility else { return }
+                            self.refitLayout(
+                                for: tableView,
+                                columnVisibility: store,
+                                modifiedDisplay: self.currentModifiedDisplay
+                            )
+                        }
+                    }
+                )
+            }
+        }
+
+        private func handleColumnDidResize(note: Notification, tableView: NSTableView) {
+            guard !isApplyingLayout else { return }
+            guard let store = columnVisibility, observedResetToken == store.layoutResetToken else {
+                return
+            }
+            guard tableView.columnAutoresizingStyle == .noColumnAutoresizing else { return }
+            guard let tableColumn = note.userInfo?["NSTableColumn"] as? NSTableColumn,
+                  !tableColumn.isHidden,
+                  let resizedColumn = ColumnVisibilityStore.Column.fromHeaderTitle(tableColumn.title) else {
+                return
+            }
+
+            let oldWidth: CGFloat = {
+                if let number = note.userInfo?["NSOldWidth"] as? NSNumber {
+                    return CGFloat(number.doubleValue)
+                }
+                if let doubleValue = note.userInfo?["NSOldWidth"] as? Double {
+                    return CGFloat(doubleValue)
+                }
+                return tableColumn.width
+            }()
+            guard abs(tableColumn.width - oldWidth) > 0.01 else { return }
+
+            let visiblePairs = Self.visibleColumnPairs(in: tableView)
+            guard let first = visiblePairs.first, let last = visiblePairs.last else { return }
+            guard let flexColumn = ColumnVisibilityStore.Column.flexibleColumn(in: visiblePairs.map(\.column)) else {
+                return
+            }
+
+            let viewportWidth = Self.availableViewportWidth(for: tableView)
+            guard viewportWidth > 0 else {
+                if resizedColumn != flexColumn {
+                    store.recordUserWidth(tableColumn.width, for: resizedColumn)
+                }
+                return
+            }
+
+            let firstRect = tableView.rect(ofColumn: first.index)
+            let lastRect = tableView.rect(ofColumn: last.index)
+            guard lastRect.maxX > firstRect.minX else {
+                if resizedColumn != flexColumn {
+                    store.recordUserWidth(tableColumn.width, for: resizedColumn)
+                }
+                return
+            }
+
+            let trailingGap = (viewportWidth - firstRect.minX) - lastRect.maxX
+            let liveColumns: [SessionTableColumnLayout.LiveColumn] = visiblePairs.map { pair in
+                let spec = pair.column.widthSpec(modifiedDisplay: currentModifiedDisplay)
+                let effectiveMax = (pair.column == flexColumn)
+                    ? max(spec.max, pair.tableColumn.maxWidth)
+                    : spec.max
+                return SessionTableColumnLayout.LiveColumn(
+                    column: pair.column,
+                    minWidth: pair.tableColumn.minWidth,
+                    maxWidth: effectiveMax,
+                    currentWidth: pair.tableColumn.width
+                )
+            }
+
+            let resolution = SessionTableColumnLayout.solveUserResize(
+                columns: liveColumns,
+                resizedColumn: resizedColumn,
+                oldWidth: oldWidth,
+                flexColumn: flexColumn,
+                trailingGap: trailingGap
+            )
+
+            if !resolution.widthUpdates.isEmpty {
+                isApplyingLayout = true
+                var didChange = false
+                for pair in visiblePairs {
+                    if let updatedWidth = resolution.widthUpdates[pair.column],
+                       abs(pair.tableColumn.width - updatedWidth) > 0.01 {
+                        if pair.column == flexColumn, updatedWidth > pair.tableColumn.maxWidth {
+                            pair.tableColumn.maxWidth = updatedWidth
+                        }
+                        pair.tableColumn.width = updatedWidth
+                        didChange = true
+                    }
+                }
+                if didChange {
+                    tableView.tile()
+                }
+                isApplyingLayout = false
+            }
+
+            for (column, width) in resolution.widthsToPersist {
+                store.recordUserWidth(width, for: column)
+            }
+
+            if resolution.needsDeferredRefit {
+                if (NSEvent.pressedMouseButtons & 1) == 0 {
+                    refitLayout(for: tableView, columnVisibility: store, modifiedDisplay: currentModifiedDisplay)
+                } else {
+                    scheduleRefitAfterMouseUp(for: tableView)
+                }
+            }
+        }
+
+        private func scheduleRefitAfterMouseUp(for tableView: NSTableView) {
+            guard mouseUpMonitor == nil else { return }
+            mouseUpMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseUp]) { [weak self, weak tableView] event in
+                if let self {
+                    if let monitor = self.mouseUpMonitor {
+                        NSEvent.removeMonitor(monitor)
+                        self.mouseUpMonitor = nil
+                    }
+                    DispatchQueue.main.async { [weak self, weak tableView] in
+                        guard let self, let tableView, self.observedTable === tableView,
+                              let store = self.columnVisibility else { return }
+                        self.refitLayout(
+                            for: tableView,
+                            columnVisibility: store,
+                            modifiedDisplay: self.currentModifiedDisplay
+                        )
+                    }
+                }
+                return event
+            }
+        }
+
+        func refitLayout(
+            for tableView: NSTableView,
             columnVisibility: ColumnVisibilityStore,
             modifiedDisplay: SessionIndexer.ModifiedDisplay
         ) {
-            for tableColumn in tableView.tableColumns {
-                guard let column = ColumnVisibilityStore.Column.fromHeaderTitle(tableColumn.title) else {
-                    continue
-                }
-                let target = columnVisibility.effectiveWidth(for: column, modifiedDisplay: modifiedDisplay)
-                tableColumn.width = min(max(target, tableColumn.minWidth), tableColumn.maxWidth)
+            guard !isApplyingLayout else { return }
+            isApplyingLayout = true
+            defer { isApplyingLayout = false }
+
+            if tableView.columnAutoresizingStyle != .noColumnAutoresizing {
+                tableView.columnAutoresizingStyle = .noColumnAutoresizing
             }
+
+            // Run up to 2 passes so if shrinking the flex column hides a transient
+            // horizontal scrollbar and updates legacy scroller geometry, the second pass
+            // converges cleanly to the exact trailing edge.
+            for _ in 0..<2 {
+                let visiblePairs = Self.visibleColumnPairs(in: tableView)
+                guard let first = visiblePairs.first, let last = visiblePairs.last else { return }
+                guard let flexColumn = ColumnVisibilityStore.Column.flexibleColumn(in: visiblePairs.map(\.column)) else {
+                    return
+                }
+
+                let viewportWidth = Self.availableViewportWidth(for: tableView)
+                guard viewportWidth > 0 else {
+                    applyFallbackNonFlexWidths(
+                        visiblePairs: visiblePairs,
+                        flexColumn: flexColumn,
+                        columnVisibility: columnVisibility,
+                        modifiedDisplay: modifiedDisplay
+                    )
+                    return
+                }
+                lastAppliedViewportWidth = viewportWidth
+
+                var firstRect = tableView.rect(ofColumn: first.index)
+                var lastRect = tableView.rect(ofColumn: last.index)
+                if lastRect.maxX <= firstRect.minX {
+                    tableView.tile()
+                    firstRect = tableView.rect(ofColumn: first.index)
+                    lastRect = tableView.rect(ofColumn: last.index)
+                    guard lastRect.maxX > firstRect.minX else { return }
+                }
+
+                let currentWidthSum = visiblePairs.reduce(CGFloat(0)) { $0 + $1.tableColumn.width }
+                let trailingGap = (viewportWidth - firstRect.minX) - lastRect.maxX
+                let availableColumnWidth = currentWidthSum + trailingGap
+
+                let specs: [SessionTableColumnLayout.ColumnSpec] = visiblePairs.map { pair in
+                    let widthSpec = pair.column.widthSpec(modifiedDisplay: modifiedDisplay)
+                    let target = columnVisibility.effectiveWidth(for: pair.column, modifiedDisplay: modifiedDisplay)
+                    return SessionTableColumnLayout.ColumnSpec(
+                        column: pair.column,
+                        minWidth: pair.tableColumn.minWidth,
+                        maxWidth: widthSpec.max,
+                        targetWidth: target
+                    )
+                }
+
+                let solved = SessionTableColumnLayout.solveWidths(
+                    specs: specs,
+                    flexColumn: flexColumn,
+                    availableColumnWidth: availableColumnWidth
+                )
+
+                var didChange = false
+                for pair in visiblePairs {
+                    let baseSpec = pair.column.widthSpec(modifiedDisplay: modifiedDisplay)
+                    let desiredMax = (pair.column == flexColumn)
+                        ? max(baseSpec.max, availableColumnWidth)
+                        : baseSpec.max
+                    if abs(pair.tableColumn.maxWidth - desiredMax) > 0.5 {
+                        pair.tableColumn.maxWidth = desiredMax
+                    }
+                    if let targetWidth = solved[pair.column],
+                       abs(pair.tableColumn.width - targetWidth) > 0.25 {
+                        pair.tableColumn.width = targetWidth
+                        didChange = true
+                    }
+                }
+
+                if didChange {
+                    tableView.tile()
+                    if let scrollView = tableView.enclosingScrollView,
+                       scrollView.contentView.bounds.origin.x > 0,
+                       tableView.rect(ofColumn: last.index).maxX <= viewportWidth - firstRect.minX + 0.5 {
+                        tableView.scroll(NSPoint(x: 0, y: tableView.visibleRect.minY))
+                    }
+                } else {
+                    break
+                }
+            }
+        }
+
+        private func applyFallbackNonFlexWidths(
+            visiblePairs: [(index: Int, tableColumn: NSTableColumn, column: ColumnVisibilityStore.Column)],
+            flexColumn: ColumnVisibilityStore.Column,
+            columnVisibility: ColumnVisibilityStore,
+            modifiedDisplay: SessionIndexer.ModifiedDisplay
+        ) {
+            for pair in visiblePairs where pair.column != flexColumn {
+                let target = columnVisibility.effectiveWidth(for: pair.column, modifiedDisplay: modifiedDisplay)
+                pair.tableColumn.width = min(max(target, pair.tableColumn.minWidth), pair.tableColumn.maxWidth)
+            }
+        }
+
+        private static func visibleColumnPairs(
+            in tableView: NSTableView
+        ) -> [(index: Int, tableColumn: NSTableColumn, column: ColumnVisibilityStore.Column)] {
+            tableView.tableColumns.enumerated().compactMap { index, tableColumn in
+                guard !tableColumn.isHidden,
+                      let column = ColumnVisibilityStore.Column.fromHeaderTitle(tableColumn.title) else {
+                    return nil
+                }
+                return (index, tableColumn, column)
+            }
+        }
+
+        private static func availableViewportWidth(for tableView: NSTableView) -> CGFloat {
+            guard let scrollView = tableView.enclosingScrollView else {
+                return tableView.bounds.width
+            }
+            let clipWidth = scrollView.contentView.bounds.width
+            if scrollView.scrollerStyle == .legacy,
+               let vScroller = scrollView.verticalScroller,
+               !vScroller.isHidden {
+                // When both legacy scrollbars briefly appear during an overflow transition,
+                // AppKit can report contentView.bounds.width == scrollView.bounds.width even
+                // though vScroller occupies the trailing track. Subtracting vScroller's width
+                // lets the flex column converge cleanly without leaving a horizontal scrollbar.
+                return min(clipWidth, scrollView.bounds.width - vScroller.frame.width)
+            }
+            return clipWidth
         }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
+    func makeNSView(context: Context) -> AnchorView {
+        let view = AnchorView()
         view.isHidden = true
         return view
     }
 
-    func updateNSView(_ nsView: NSView, context: Context) {
+    func updateNSView(_ nsView: AnchorView, context: Context) {
         let store = columnVisibility
         let display = modifiedDisplay
         let coordinator = context.coordinator
-        DispatchQueue.main.async { [weak nsView] in
-            guard let nsView, let tableView = Self.findSessionTableView(from: nsView) else {
-                return
+
+        let attach: () -> Void = { [weak nsView] in
+            guard let nsView else { return }
+            if let tableView = Self.findSessionTableView(from: nsView) {
+                coordinator.configure(tableView: tableView, columnVisibility: store, modifiedDisplay: display)
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak nsView] in
+                    guard let nsView, let tableView = Self.findSessionTableView(from: nsView) else {
+                        return
+                    }
+                    coordinator.configure(tableView: tableView, columnVisibility: store, modifiedDisplay: display)
+                }
             }
-            coordinator.configure(tableView: tableView, columnVisibility: store, modifiedDisplay: display)
         }
+
+        nsView.onAttach = attach
+        DispatchQueue.main.async(execute: attach)
     }
 
     static func findSessionTableView(from anchor: NSView) -> NSTableView? {
