@@ -716,6 +716,7 @@ final class OnboardingCoordinator: ObservableObject {
     /// Never fires on a fresh-install launch, and never asks again once the user
     /// has opened the repository.
     func shouldShowStarCard() -> Bool {
+        if AppRuntime.isSessionRecall { return false }  // the star ask belongs to Agent Sessions
         guard whatsNewMajorMinor == nil else { return false }
         guard !didConsumeTopSlotAskThisLaunch else { return false }
         guard !starCardSuppressedThisLaunch else { return false }
@@ -829,6 +830,7 @@ final class OnboardingCoordinator: ObservableObject {
     /// It is aimed only at an established user whose first preferred macOS
     /// language is not covered by a localization in the current app bundle.
     func shouldShowLanguageCard() -> Bool {
+        if AppRuntime.isSessionRecall { return false }  // the translation invite belongs to Agent Sessions
         guard whatsNewMajorMinor == nil else { return false }
         guard !didConsumeTopSlotAskThisLaunch else { return false }
         guard !languageCardSuppressedThisLaunch else { return false }

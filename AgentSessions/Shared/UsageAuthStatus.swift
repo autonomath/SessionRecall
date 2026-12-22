@@ -69,7 +69,7 @@ struct UsageAuthStatus: Equatable {
         // Claude-only no-CLI ladder (rung 1 Web API mode, rung 2 guided install).
         // Web API mode is a Claude-specific shipped path, so Codex never ladders.
         let claudeInstallCmd = "npm install -g @anthropic-ai/claude-code"
-        let ladderDetail: LocalizedStringResource = "Sign in at claude.ai, then enable Web API mode — or install the Claude CLI so Agent Sessions can read usage directly."
+        let ladderDetail: LocalizedStringResource = "Sign in at claude.ai, then enable Web API mode — or install the Claude CLI so SessionRecall can read usage directly."
         let ladder = Remediation.noCLILadder(installCommand: claudeInstallCmd, docsURL: installURL)
         let claudeNoCLI = (provider == .claude && !cliPresent)
 

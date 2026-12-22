@@ -89,7 +89,7 @@ extension OnboardingContent {
                     Screen.Tip(
                         id: "hide-dock-icon",
                         title: "Hide the Dock icon",
-                        description: "Turn it on from Settings > Advanced. Agent Sessions keeps the menu bar item enabled so the app remains reachable."
+                        description: "Turn it on from Settings > Advanced. SessionRecall keeps the menu bar item enabled so the app remains reachable."
                     ),
                     Screen.Tip(
                         id: "use-agent-cockpit",
@@ -292,7 +292,7 @@ extension OnboardingContent {
                     Screen.Tip(
                         id: "browse-unified-list",
                         title: "Browse one unified list",
-                        description: "Agent Sessions can combine multiple local agent histories."
+                        description: "SessionRecall can combine multiple local agent histories."
                     )
                 ]
             ),

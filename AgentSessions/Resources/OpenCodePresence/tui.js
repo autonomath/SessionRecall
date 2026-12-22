@@ -46,7 +46,7 @@ export function start(ctx, {
     } catch (error) {
       if (!reportedError) {
         reportedError = true;
-        ctx.ui.toast?.show({ variant: "error", message: `Agent Sessions presence: ${String(error)}` });
+        ctx.ui.toast?.show({ variant: "error", message: `SessionRecall presence: ${String(error)}` });
       }
     }
   }

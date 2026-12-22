@@ -409,7 +409,7 @@ final class CrashReportingServiceTests: XCTestCase {
         let subject = queryMap["subject"] ?? ""
         let body = queryMap["body"] ?? ""
 
-        XCTAssertTrue(subject.contains("Agent Sessions Crash Report"))
+        XCTAssertTrue(subject.contains("SessionRecall Crash Report"))
         XCTAssertTrue(body.contains("Crash Report JSON"))
         XCTAssertTrue(body.contains("\"id\" : \"email-1\""))
     }

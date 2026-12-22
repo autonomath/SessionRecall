@@ -629,7 +629,7 @@ private struct ClaudeWebSessionCookieCallout: View {
     var body: some View {
         PreferenceCallout(iconName: "key.fill", tint: .blue) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Paste your claude.ai session cookie so Agent Sessions can read subscription usage without the CLI. Sign-in stays in your browser — the app only stores the token you paste, in your Keychain.")
+                Text("Paste your claude.ai session cookie so SessionRecall can read subscription usage without the CLI. Sign-in stays in your browser — the app only stores the token you paste, in your Keychain.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

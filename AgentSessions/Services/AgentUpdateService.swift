@@ -101,7 +101,7 @@ struct AgentUpdateService {
             let sourceHint: String
             switch source {
             case .claude:
-                sourceHint = " If this Claude installation uses the built-in installer, Agent Sessions can update it when the binary resolves under ~/.local/bin or ~/.local/share/claude/versions."
+                sourceHint = " If this Claude installation uses the built-in installer, SessionRecall can update it when the binary resolves under ~/.local/bin or ~/.local/share/claude/versions."
             default:
                 sourceHint = ""
             }
@@ -128,7 +128,7 @@ struct AgentUpdateService {
                 primaryManager: .builtin,
                 detectedManagers: detectedManagers,
                 status: .builtInUpdaterAvailable,
-                detailMessage: "Installed: \(installedVersion ?? "unknown") via Claude Code's built-in updater. Agent Sessions can run `claude update` using \(executable ?? "the resolved Claude binary")."
+                detailMessage: "Installed: \(installedVersion ?? "unknown") via Claude Code's built-in updater. SessionRecall can run `claude update` using \(executable ?? "the resolved Claude binary")."
             )
         }
 

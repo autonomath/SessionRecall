@@ -143,7 +143,7 @@ extension PreferencesView {
                     handleCleanupResult(res, manual: true)
                 }
             } message: {
-                Text("Probe sessions are short /usage checks created by Agent Sessions in a dedicated Claude project. This cleanup only removes that probe project after validation, and never touches your normal Claude sessions.")
+                Text("Probe sessions are short /usage checks created by SessionRecall in a dedicated Claude project. This cleanup only removes that probe project after validation, and never touches your normal Claude sessions.")
             }
 
             // Result summary dialog
@@ -247,7 +247,7 @@ extension PreferencesView {
                     showCleanupFlash("Codex auto-delete enabled. Will remove probe sessions after each probe.", color: .green)
                 }
             } message: {
-                Text("After each status probe, only Codex probe sessions are deleted once safety checks verify they were created by Agent Sessions.")
+                Text("After each status probe, only Codex probe sessions are deleted once safety checks verify they were created by SessionRecall.")
             }
             .alert("Delete Codex Probe Sessions Now?", isPresented: $showConfirmCodexDeleteNow) {
                 Button("Cancel", role: .cancel) {}
@@ -306,7 +306,7 @@ extension PreferencesView {
                 case "not_found":
                     lines.append("No Codex probe sessions found to delete.")
                 case "unsafe":
-                    lines.append("Cleanup skipped: the sessions did not look like Agent Sessions probes.")
+                    lines.append("Cleanup skipped: the sessions did not look like SessionRecall probes.")
                 case "io_error":
                     let msg = (info["message"] as? String) ?? "Unknown I/O error"
                     lines.append("Failed to delete Codex probe sessions.\n\n\(msg)")
@@ -354,7 +354,7 @@ extension PreferencesView {
                     claudeCleanupMessage = "No Claude probe sessions found to delete."
                     showClaudeCleanupResult = true
                 case "unsafe":
-                    claudeCleanupMessage = "Cleanup skipped: the project contained sessions that don’t look like Agent Sessions probes."
+                    claudeCleanupMessage = "Cleanup skipped: the project contained sessions that don’t look like SessionRecall probes."
                     showClaudeCleanupResult = true
                 case "io_error":
                     let msg = (info["message"] as? String) ?? "Unknown I/O error"

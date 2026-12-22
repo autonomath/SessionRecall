@@ -5122,6 +5122,6 @@ private struct ClaudeArchiveRestoreStripControl: View {
                 return "Claude’s session file for this conversation couldn’t be read."
             }
         }
-        return "Agent Sessions couldn’t update Claude’s session metadata.\n\n\(error.localizedDescription)"
+        return "SessionRecall couldn’t update Claude’s session metadata.\n\n\(error.localizedDescription)"
     }
 }

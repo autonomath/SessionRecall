@@ -82,10 +82,10 @@ enum CodexQuotaFetchIssue: Equatable, Sendable {
         switch self {
         case .network: return "Codex usage could not be refreshed because the connection failed."
         case .http(let status): return "Codex usage returned HTTP \(status)."
-        case .invalidResponse: return "Codex returned usage data Agent Sessions could not read."
-        case .noCredentials: return "Agent Sessions could not find saved Codex credentials."
+        case .invalidResponse: return "Codex returned usage data SessionRecall could not read."
+        case .noCredentials: return "SessionRecall could not find saved Codex credentials."
         case .unauthorized: return "Codex rejected the saved credentials."
-        case .rateLimited: return "Codex temporarily limited usage checks. Agent Sessions will retry after the server's waiting period."
+        case .rateLimited: return "Codex temporarily limited usage checks. SessionRecall will retry after the server's waiting period."
         }
     }
 
@@ -96,11 +96,11 @@ enum CodexQuotaFetchIssue: Equatable, Sendable {
         case .rateLimited:
             return "Wait for the server's retry period. Existing quota readings cannot be verified during this pause."
         case .invalidResponse:
-            return "Update Agent Sessions, then choose Retry. If this continues, report the problem with the app version."
+            return "Update SessionRecall, then choose Retry. If this continues, report the problem with the app version."
         case .http(401), .http(403):
             return "Check that Codex can access your account, then choose Retry. Sign in again with codex login if Codex also reports a sign-in problem."
         case .network, .http:
-            return "Check your internet connection and VPN or proxy, then choose Retry. Agent Sessions also retries automatically within one minute while usage tracking is visible."
+            return "Check your internet connection and VPN or proxy, then choose Retry. SessionRecall also retries automatically within one minute while usage tracking is visible."
         }
     }
 }

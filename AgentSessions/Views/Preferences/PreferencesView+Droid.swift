@@ -126,7 +126,7 @@ extension PreferencesView {
                                     droidSessionsPathDebounce = work
                                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
                                 }
-                                .help("Override where Agent Sessions scans for Droid interactive session JSONL files")
+                                .help("Override where SessionRecall scans for Droid interactive session JSONL files")
                             Button("Choose…", action: pickDroidSessionsFolder)
                                 .buttonStyle(.borderedProminent)
                                 .help("Pick a folder to scan for Droid sessions")
@@ -182,7 +182,7 @@ extension PreferencesView {
                             .foregroundStyle(.secondary)
                     }
 
-                    Text("Agent Sessions will only import files that match Droid’s stream-json schema to avoid false positives.")
+                    Text("SessionRecall will only import files that match Droid’s stream-json schema to avoid false positives.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -344,7 +344,7 @@ extension PreferencesView {
                                     openClawSessionsPathDebounce = work
                                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
                                 }
-                                .help("Override where Agent Sessions scans for OpenClaw and clawdbot transcripts")
+                                .help("Override where SessionRecall scans for OpenClaw and clawdbot transcripts")
                             Button("Choose…", action: pickOpenClawSessionsFolder)
                                 .buttonStyle(.borderedProminent)
                                 .help("Pick a folder to scan for OpenClaw sessions")

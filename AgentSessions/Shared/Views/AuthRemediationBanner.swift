@@ -215,7 +215,7 @@ struct AuthFixView: View {
                         .font(.subheadline).fontWeight(.semibold)
 
                     if !isClaude {
-                        stepRow("A", "Refresh Agent Sessions", "A plan change can leave an old quota failure cached in the running app even though your existing Codex login is valid. Check that first — no new sign-in required.") {
+                        stepRow("A", "Refresh SessionRecall", "A plan change can leave an old quota failure cached in the running app even though your existing Codex login is valid. Check that first — no new sign-in required.") {
                             HStack(spacing: 10) {
                                 Button(isRechecking ? "Checking…" : "Refresh now") { recheck() }
                                     .buttonStyle(.bordered)
@@ -251,7 +251,7 @@ struct AuthFixView: View {
                     }
 
                     if isClaude && status.state != .accountUnavailable {
-                        stepRow("B", "Use the Web API fallback", "If the CLI login keeps failing, Agent Sessions can read usage from your claude.ai browser session instead. Needs Full Disk Access on macOS 14+.") {
+                        stepRow("B", "Use the Web API fallback", "If the CLI login keeps failing, SessionRecall can read usage from your claude.ai browser session instead. Needs Full Disk Access on macOS 14+.") {
                             VStack(alignment: .leading, spacing: 6) {
                                 Toggle("Enable Web API fallback", isOn: $webApiEnabled)
                                     .onChange(of: webApiEnabled) { _, on in if on { requestRefetch() } }
@@ -287,7 +287,7 @@ struct AuthFixView: View {
                     }
 
                     if status.state == .cliNotInstalled {
-                        stepRow("i", "No \(providerName) CLI?", "Install it so Agent Sessions can read usage directly.") {
+                        stepRow("i", "No \(providerName) CLI?", "Install it so SessionRecall can read usage directly.") {
                             Button("Install \(providerName) CLI…") { openInstall() }
                                 .buttonStyle(.link).font(.caption)
                         }
@@ -384,18 +384,18 @@ struct AuthFixView: View {
 
     private var explanation: String {
         if !isClaude, codexRecheckOutcome == .recovered {
-            return "Agent Sessions refreshed the Codex quota successfully. Your existing login is valid; no re-authentication is needed."
+            return "SessionRecall refreshed the Codex quota successfully. Your existing login is valid; no re-authentication is needed."
         }
         if !isClaude, codexRecheckOutcome != .authenticationRequired {
-            return "Agent Sessions may be holding an old Codex quota failure in memory. This can happen after you upgrade your plan: the account is ready, but the running app has not retried it yet."
+            return "SessionRecall may be holding an old Codex quota failure in memory. This can happen after you upgrade your plan: the account is ready, but the running app has not retried it yet."
         }
         switch status.state {
         case .expired:
-            return "Agent Sessions reads your \(providerName) usage using the \(providerName) CLI's saved login. That login has expired, so your account is now rejecting usage requests — retrying on its own won't recover it. Re-authenticate to restore it."
+            return "SessionRecall reads your \(providerName) usage using the \(providerName) CLI's saved login. That login has expired, so your account is now rejecting usage requests — retrying on its own won't recover it. Re-authenticate to restore it."
         case .accountUnavailable:
             return "The \(providerName) account is signed in, but it does not currently have access to usage data. This can happen when Claude Code plan access ends. Check the account plan, or hide Claude from Quota Meter while keeping tracking enabled."
         case .signedOut:
-            return "You're signed out of the \(providerName) CLI, so Agent Sessions has no session to read usage from. Sign back in to restore it."
+            return "You're signed out of the \(providerName) CLI, so SessionRecall has no session to read usage from. Sign back in to restore it."
         case .cliNotInstalled:
             return "The \(providerName) CLI isn't installed, so there's no signed-in session to read usage from. Install it, or use the Web API fallback below."
         default:

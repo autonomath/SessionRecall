@@ -177,6 +177,41 @@ enum UnifiedSessionListEmptyStatePolicy {
     }
 }
 
+enum SearchIndexingDisplayPolicy {
+    static func footerStatusText(for progress: UnifiedSessionIndexer.SearchIndexingProgress) -> String {
+        if progress.total > 0 {
+            if let percent = progress.percent {
+                return String(
+                    localized: "Indexing search \(progress.indexed)/\(progress.total) (\(percent)%)…",
+                    comment: "Footer progress while indexing sessions for full-text search."
+                )
+            }
+            return String(
+                localized: "Indexing search \(progress.indexed)/\(progress.total)…",
+                comment: "Footer progress while indexing sessions for full-text search without a percentage."
+            )
+        }
+        return String(
+            localized: "Indexing sessions for search…",
+            comment: "Footer status while indexing sessions for full-text search."
+        )
+    }
+
+    static func bannerCountText(for progress: UnifiedSessionIndexer.SearchIndexingProgress) -> String? {
+        guard progress.total > 0 else { return nil }
+        if let percent = progress.percent {
+            return String(
+                localized: "\(progress.indexed) of \(progress.total) (\(percent)%)",
+                comment: "Banner progress count while indexing sessions for search."
+            )
+        }
+        return String(
+            localized: "\(progress.indexed) of \(progress.total)",
+            comment: "Banner progress count while indexing sessions for search without a percentage."
+        )
+    }
+}
+
 enum UnifiedTableIdentityPolicy {
     static func tableIdentity(columnLayoutID: UUID, reorderGeneration: Int) -> String {
         "unified-table-\(columnLayoutID.uuidString)-\(reorderGeneration)"
@@ -1038,6 +1073,7 @@ struct UnifiedSessionsView: View {
 
             if !unified.queryDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 SearchFilterBar(search: searchCoordinator,
+                                searchIndexingStatus: unified.searchIndexingStatus,
                                 query: unified.queryDraft.trimmingCharacters(in: .whitespacesAndNewlines),
                                 hasRows: !cachedRows.isEmpty,
                                 recentProjects: { RecentProjects.names(unified.allSessions) },
@@ -1052,6 +1088,7 @@ struct UnifiedSessionsView: View {
                     .overlay(alignment: .bottom) { paneHairline(.horizontal) }
             }
 
+            SearchIndexingBannerContainer(status: unified.searchIndexingStatus)
 
             OnboardingListTopSlot(
                 coordinator: onboardingCoordinator,
@@ -1166,11 +1203,19 @@ struct UnifiedSessionsView: View {
 	    }
 
 	    private var cockpitFooter: some View {
-	        CockpitFooterView(
-	            isBusy: footerIsBusy,
-	            statusText: footerStatusText,
+	        UnifiedCockpitFooterHost(
+	            searchIndexingStatus: unified.searchIndexingStatus,
+	            baseIsBusy: footerIsBusy,
+	            baseStatusText: footerStatusText,
 	            quotas: footerQuotas,
-	            sessionCountText: footerSessionCountText,
+	            visibleCount: cachedRows.count,
+	            totalCount: cachedTotalSessionCount,
+	            isFiltered: footerIsFiltered,
+	            hasSearchQuery: hasSessionSearchQuery,
+	            unindexedSearchCount: searchCoordinator.unindexedCount,
+	            updatingSearchCount: searchCoordinator.updatingCount,
+	            skippedSearchCount: searchCoordinator.skippedCount,
+	            showFavoritesOnly: unified.showFavoritesOnly,
 	            clearFilters: footerIsFiltered ? { clearListFilters() } : nil
 	        )
 	    }
@@ -1653,7 +1698,13 @@ struct UnifiedSessionsView: View {
 	                    .controlSize(.small)
 	                Text("Indexing sessions…")
 	                    .font(.headline)
-	                if let detail = UnifiedSessionListEmptyStatePolicy.indexingDetail(
+	                if unified.coreIndexingProgress.total > 0 {
+	                    Text("\(unified.coreIndexingProgress.processed) of \(unified.coreIndexingProgress.total) sessions",
+	                         comment: "Empty state progress count while scanning sessions.")
+	                        .font(.callout)
+	                        .monospacedDigit()
+	                        .foregroundStyle(.secondary)
+	                } else if let detail = UnifiedSessionListEmptyStatePolicy.indexingDetail(
                         launchPhase: unified.launchState.overallPhase) {
 	                    Text(String(localized: detail))
 	                        .font(.callout)
@@ -1821,40 +1872,6 @@ struct UnifiedSessionsView: View {
         unified.recomputeNow()
         searchCoordinator.clear()
     }
-
-	    /// "3,775 sessions" when nothing is filtered; "3,625 of 3,775 shown" when
-	    /// something is. The bare fraction said neither which number was which nor
-	    /// that a filter was responsible.
-	    private var footerSessionCountText: String {
-	        let visible = cachedRows.count
-	        let total = cachedTotalSessionCount
-	        guard footerIsFiltered else {
-	            return String(localized: "\(total) sessions", comment: "Footer count of sessions when nothing is filtered.")
-	        }
-	        let countText = String(localized: "\(visible) of \(total) shown",
-	                               comment: "Footer count of visible sessions out of the total while a filter is active.")
-	        if !unified.queryDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-	            // Say what search could not read from the index, so a miss is never silent.
-	            var notes: [String] = []
-	            if searchCoordinator.unindexedCount > 0 {
-	                notes.append(String(localized: "\(searchCoordinator.unindexedCount) not fully indexed yet",
-	                                    comment: "Footer: sessions not yet in the search index."))
-	            }
-	            if searchCoordinator.updatingCount > 0 {
-	                notes.append(String(localized: "\(searchCoordinator.updatingCount) updating",
-	                                    comment: "Footer: sessions changed since they were indexed; their newest text is read directly."))
-	            }
-	            if searchCoordinator.skippedCount > 0 {
-	                notes.append(String(localized: "\(searchCoordinator.skippedCount) with parts too large to index",
-	                                    comment: "Footer: sessions holding single events too large for search to read."))
-	            }
-	            if !notes.isEmpty { return ([countText] + notes).joined(separator: " | ") }
-	        }
-	        if unified.showFavoritesOnly {
-	            return String(localized: "\(countText) | Saved only", comment: "Footer session count while the saved-only filter is enabled.")
-	        }
-	        return countText
-	    }
 
 	    private var footerQuotas: [QuotaData] {
 	        // Footer switched off: no meters, whatever tracking is doing. Tracking itself
@@ -2423,7 +2440,7 @@ struct UnifiedSessionsView: View {
             .help("Resume options")
             .accessibilityLabel(Text("Resume options"))
         }
-        .agentPillSurface()
+        .agentPillSurface(horizontal: 10, vertical: 5)
         .fixedSize(horizontal: true, vertical: false)
     }
 
@@ -4584,11 +4601,14 @@ private struct AgentOverflowMenu: View {
 /// The shared capsule surface used by every agent pill (individual toggles and
 /// the "Agents" overflow), so they stay pixel-identical.
 private struct AgentPillSurface: ViewModifier {
+    var horizontalPadding: CGFloat = 8
+    var verticalPadding: CGFloat = 4
+
     func body(content: Content) -> some View {
         content
             .font(UnifiedSessionsStyle.agentTabFont)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .padding(.horizontal, horizontalPadding)
+            .padding(.vertical, verticalPadding)
             .background(
                 Capsule(style: .continuous)
                     .fill(UnifiedSessionsStyle.agentPillFill)
@@ -4602,7 +4622,9 @@ private struct AgentPillSurface: ViewModifier {
 }
 
 private extension View {
-    func agentPillSurface() -> some View { modifier(AgentPillSurface()) }
+    func agentPillSurface(horizontal: CGFloat = 8, vertical: CGFloat = 4) -> some View {
+        modifier(AgentPillSurface(horizontalPadding: horizontal, verticalPadding: vertical))
+    }
 }
 
 private struct AgentTabToggle: View {
@@ -4645,8 +4667,9 @@ private struct ActiveSessionsOnlyToggle: View {
                     .fill(dotColor)
                     .frame(width: dotSize, height: dotSize)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .frame(minHeight: 15)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 4)
             .background(
                 Capsule(style: .continuous)
                     .fill(UnifiedSessionsStyle.agentPillFill)
@@ -5713,12 +5736,161 @@ private struct FilterPill<Items: View>: View {
     }
 }
 
+/// Compact, dismissible progress strip at the top of the session list pane while
+/// an initial or bulk full-text search index build is running. Observes only
+/// `SearchIndexingStatusModel` so progress ticks never invalidate the session table.
+private struct SearchIndexingBannerContainer: View {
+    @ObservedObject var status: SearchIndexingStatusModel
+    @State private var dismissedForCurrentRun = false
+
+    var body: some View {
+        Group {
+            if status.progress.isBulkOrInitial, !dismissedForCurrentRun {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 6) {
+                        ProgressView()
+                            .controlSize(.mini)
+                        Text("Indexing for search…",
+                             comment: "Banner title while building the full-text search index in the background.")
+                            .font(.system(size: 12, weight: .medium))
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        if let countText = SearchIndexingDisplayPolicy.bannerCountText(for: status.progress) {
+                            Text(verbatim: countText)
+                                .font(.system(size: 11))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Button {
+                            dismissedForCurrentRun = true
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 16, height: 16)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(String(localized: "Hide banner (indexing continues in the footer)",
+                                     comment: "Tooltip for dismissing the search indexing progress banner."))
+                        .accessibilityLabel(Text("Hide indexing banner",
+                                                 comment: "Accessibility label for dismissing the search indexing progress banner."))
+                    }
+                    if status.progress.total > 0 {
+                        ProgressView(
+                            value: Double(min(status.progress.indexed, status.progress.total)),
+                            total: Double(max(status.progress.total, 1))
+                        )
+                        .progressViewStyle(.linear)
+                        .controlSize(.mini)
+                    }
+                    Text("You can browse now. Search results become complete as indexing finishes.",
+                         comment: "Banner explanation while building the full-text search index in the background.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, LayoutTokens.sm)
+                .padding(.vertical, 8)
+                .background(Color.accentColor.opacity(0.06))
+                .overlay(alignment: .bottom) {
+                    Color(nsColor: .separatorColor).frame(height: 1)
+                }
+            }
+        }
+        .onChange(of: status.progress.isBulkOrInitial) { _, isBulk in
+            if !isBulk {
+                dismissedForCurrentRun = false
+            }
+        }
+    }
+}
+
+/// Thin wrapper around `CockpitFooterView` that observes `SearchIndexingStatusModel`
+/// independently so background search-indexing ticks update only the footer strip.
+private struct UnifiedCockpitFooterHost: View {
+    @ObservedObject var searchIndexingStatus: SearchIndexingStatusModel
+    let baseIsBusy: Bool
+    let baseStatusText: String
+    let quotas: [QuotaData]
+    let visibleCount: Int
+    let totalCount: Int
+    let isFiltered: Bool
+    let hasSearchQuery: Bool
+    let unindexedSearchCount: Int
+    let updatingSearchCount: Int
+    let skippedSearchCount: Int
+    let showFavoritesOnly: Bool
+    let clearFilters: (() -> Void)?
+
+    private var effectiveIsBusy: Bool {
+        baseIsBusy || searchIndexingStatus.showInFooter
+    }
+
+    private var effectiveStatusText: String {
+        if !baseStatusText.isEmpty { return baseStatusText }
+        if searchIndexingStatus.showInFooter {
+            return SearchIndexingDisplayPolicy.footerStatusText(for: searchIndexingStatus.progress)
+        }
+        return ""
+    }
+
+    /// "3,775 sessions" when nothing is filtered; "3,625 of 3,775 shown" when
+    /// something is. The bare fraction said neither which number was which nor
+    /// that a filter was responsible.
+    private var sessionCountText: String {
+        guard isFiltered else {
+            return String(localized: "\(totalCount) sessions", comment: "Footer count of sessions when nothing is filtered.")
+        }
+        let countText = String(localized: "\(visibleCount) of \(totalCount) shown",
+                               comment: "Footer count of visible sessions out of the total while a filter is active.")
+        if hasSearchQuery {
+            // Say what search could not read from the index, so a miss is never silent.
+            var notes: [String] = []
+            if unindexedSearchCount > 0 {
+                if searchIndexingStatus.progress.isIndexing {
+                    notes.append(String(localized: "\(unindexedSearchCount) still indexing",
+                                        comment: "Footer: sessions currently being added to the search index."))
+                } else {
+                    notes.append(String(localized: "\(unindexedSearchCount) not fully indexed yet",
+                                        comment: "Footer: sessions not yet in the search index."))
+                }
+            }
+            if updatingSearchCount > 0 {
+                notes.append(String(localized: "\(updatingSearchCount) updating",
+                                    comment: "Footer: sessions changed since they were indexed; their newest text is read directly."))
+            }
+            if skippedSearchCount > 0 {
+                notes.append(String(localized: "\(skippedSearchCount) with parts too large to index",
+                                    comment: "Footer: sessions holding single events too large for search to read."))
+            }
+            if !notes.isEmpty { return ([countText] + notes).joined(separator: " | ") }
+        }
+        if showFavoritesOnly {
+            return String(localized: "\(countText) | Saved only", comment: "Footer session count while the saved-only filter is enabled.")
+        }
+        return countText
+    }
+
+    var body: some View {
+        CockpitFooterView(
+            isBusy: effectiveIsBusy,
+            statusText: effectiveStatusText,
+            quotas: quotas,
+            sessionCountText: sessionCountText,
+            clearFilters: clearFilters
+        )
+    }
+}
+
 /// Under the search field while a search is typed: which part of the chats to search (with how
 /// many chats match in each), when they were last active, how closely the words must match, and
 /// the project. Each menu writes its filter into the search field, so the field always says what
 /// is searched. Folder and side-chat filters show as chips after the menus.
 private struct SearchFilterBar: View {
     @ObservedObject var search: SearchCoordinator
+    @ObservedObject var searchIndexingStatus: SearchIndexingStatusModel
     let query: String
     let hasRows: Bool
     let recentProjects: () -> [String]
@@ -5743,17 +5915,35 @@ private struct SearchFilterBar: View {
                     .padding(.vertical, 1)
                 }
                 if search.unindexedCount > 0 {
-                    Button(action: openSettings) {
-                        Label(String(localized: "\(search.unindexedCount) not indexed yet",
-                                     comment: "Search scope bar: sessions search cannot fully read yet. Opens Settings, Search."),
-                              systemImage: "info.circle")
-                            .font(.system(size: 11))
+                    if searchIndexingStatus.progress.isIndexing {
+                        Button(action: openSettings) {
+                            HStack(spacing: 4) {
+                                ProgressView()
+                                    .controlSize(.mini)
+                                Text(String(localized: "Indexing (\(search.unindexedCount) left)",
+                                            comment: "Search scope bar: sessions currently being indexed in the background. Opens Settings, Search."))
+                                    .font(.system(size: 11))
+                                    .monospacedDigit()
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
+                        .help(String(localized: "SessionRecall is indexing these sessions in the background. Search finds them only by their first part until finished. Open Settings to see index coverage.",
+                                     comment: "Tooltip for the active indexing count in the search scope bar."))
+                    } else {
+                        Button(action: openSettings) {
+                            Label(String(localized: "\(search.unindexedCount) not indexed yet",
+                                         comment: "Search scope bar: sessions search cannot fully read yet. Opens Settings, Search."),
+                                  systemImage: "info.circle")
+                                .font(.system(size: 11))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
+                        .help(String(localized: "Search finds these sessions only by their first part until they are indexed. Open Settings to see index coverage.",
+                                     comment: "Tooltip for the not-indexed count in the search scope bar."))
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .fixedSize()
-                    .help(String(localized: "Search finds these sessions only by their first part until they are indexed. Open Settings to see index coverage.",
-                                 comment: "Tooltip for the not-indexed count in the search scope bar."))
                 }
             }
             if let field = search.field, search.isRanked, !hasRows, !search.isRunning {
@@ -6267,8 +6457,7 @@ private struct UnifiedSearchFiltersView: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 6) {
+        HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.secondary)
@@ -6324,73 +6513,73 @@ private struct UnifiedSearchFiltersView: View {
 
                 HStack(spacing: LayoutTokens.xs) { scopeChips }
                     .layoutPriority(2)
+        }
+        .padding(.horizontal, LayoutTokens.sm)
+        .padding(.vertical, LayoutTokens.xs)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color(nsColor: .textBackgroundColor))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(searchFocus == .field ? UnifiedSessionsStyle.toolbarFocusRingColor : Color(nsColor: .separatorColor).opacity(0.6),
+                        lineWidth: searchFocus == .field ? 2 : 1)
+        )
+        // No help on the whole box: it replaced the tooltips of the clear, Search options,
+        // Saved and Archived buttons inside it. The field and the magnifying glass carry it.
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onAppear {
+            fieldText = unified.queryDraft
+            if searchState.query != unified.queryDraft {
+                searchState.query = unified.queryDraft
             }
-            .padding(.horizontal, LayoutTokens.sm)
-            .padding(.vertical, LayoutTokens.xs)
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(nsColor: .textBackgroundColor))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 8)
-                    .stroke(searchFocus == .field ? UnifiedSessionsStyle.toolbarFocusRingColor : Color(nsColor: .separatorColor).opacity(0.6),
-                            lineWidth: searchFocus == .field ? 2 : 1)
-            )
-            // No help on the whole box: it replaced the tooltips of the clear, Search options,
-            // Saved and Archived buttons inside it. The field and the magnifying glass carry it.
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .onAppear {
-                fieldText = unified.queryDraft
-                if searchState.query != unified.queryDraft {
-                    searchState.query = unified.queryDraft
-                }
-                if AppWindowRouter.consumePendingSearchFocus() {
-                    focus.perform(.closeAllSearch)
-                    focus.perform(.openSessionSearch)
-                    requestSearchFocus()
-                }
-            }
-            .onChange(of: fieldText) { _, newValue in
-                TypingActivity.shared.bump()
-                if newValue == unified.queryDraft {
-                    // Typed back to what is already shown, or set from the query below.
-                    searchDebouncer?.cancel()
-                    searchDebouncer = nil
-                } else {
-                    scheduleSearch()
-                }
-            }
-            .onChange(of: unified.queryDraft) { _, newValue in
-                // Handed on from the field, or cleared elsewhere (the transcript, a filter).
-                if fieldText != newValue { fieldText = newValue }
-                if searchState.query != newValue {
-                    searchState.query = newValue
-                }
-                if newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    search.clear()
-                }
-            }
-            .onChange(of: searchState.query) { _, newValue in
-                if unified.queryDraft != newValue {
-                    unified.queryDraft = newValue
-                }
-            }
-            .onChange(of: searchState.fieldReplacementToken) { _, _ in
-                // A filter chip changed the query: show it in the field even while editing.
-                fieldText = searchState.fieldReplacement
-                fieldReplaceToken &+= 1
-            }
-            .onChange(of: focus.activeFocus) { _, newFocus in
-                if newFocus == .sessionSearch {
-                    requestSearchFocus()
-                }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .openSessionsSearchFromMenu)) { _ in
-                _ = AppWindowRouter.consumePendingSearchFocus()
+            if AppWindowRouter.consumePendingSearchFocus() {
+                focus.perform(.closeAllSearch)
+                focus.perform(.openSessionSearch)
                 requestSearchFocus()
             }
-
-            // Preserve the keyboard shortcut binding even though the search box is always visible.
+        }
+        .onChange(of: fieldText) { _, newValue in
+            TypingActivity.shared.bump()
+            if newValue == unified.queryDraft {
+                // Typed back to what is already shown, or set from the query below.
+                searchDebouncer?.cancel()
+                searchDebouncer = nil
+            } else {
+                scheduleSearch()
+            }
+        }
+        .onChange(of: unified.queryDraft) { _, newValue in
+            // Handed on from the field, or cleared elsewhere (the transcript, a filter).
+            if fieldText != newValue { fieldText = newValue }
+            if searchState.query != newValue {
+                searchState.query = newValue
+            }
+            if newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                search.clear()
+            }
+        }
+        .onChange(of: searchState.query) { _, newValue in
+            if unified.queryDraft != newValue {
+                unified.queryDraft = newValue
+            }
+        }
+        .onChange(of: searchState.fieldReplacementToken) { _, _ in
+            // A filter chip changed the query: show it in the field even while editing.
+            fieldText = searchState.fieldReplacement
+            fieldReplaceToken &+= 1
+        }
+        .onChange(of: focus.activeFocus) { _, newFocus in
+            if newFocus == .sessionSearch {
+                requestSearchFocus()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .openSessionsSearchFromMenu)) { _ in
+            _ = AppWindowRouter.consumePendingSearchFocus()
+            requestSearchFocus()
+        }
+        .background {
+            // Preserve the keyboard shortcut bindings without reserving trailing horizontal space.
             Button(action: {
                 focus.perform(.closeAllSearch)
                 focus.perform(.openSessionSearch)
@@ -6399,7 +6588,8 @@ private struct UnifiedSearchFiltersView: View {
                 .buttonStyle(.plain)
                 .keyboardShortcut("f", modifiers: [.command, .option])
                 .opacity(0.001)
-                .frame(width: 1, height: 1)
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
 
             Button(action: {
                 focus.perform(.closeAllSearch)
@@ -6409,7 +6599,8 @@ private struct UnifiedSearchFiltersView: View {
                 .buttonStyle(.plain)
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .opacity(0.001)
-                .frame(width: 1, height: 1)
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
         }
     }
 
@@ -6690,50 +6881,54 @@ private struct SessionFilterCluster: View {
     let tier: SessionFilterTier
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: LayoutTokens.sm) {
             if tier == .minimal {
                 SessionFiltersMenu(model: model)
             } else {
-                ActiveSessionsOnlyToggle(isOn: model.liveOnly)
-                    .disabled(!model.liveFeatureEnabled)
-                    .help(
-                        model.liveFeatureEnabled
-                            ? "Show only live sessions in the list (Codex, Claude)"
-                            : "Enable live session detection (Beta) in Settings → Quota Meter."
-                    )
+                HStack(spacing: 6) {
+                    ActiveSessionsOnlyToggle(isOn: model.liveOnly)
+                        .disabled(!model.liveFeatureEnabled)
+                        .help(
+                            model.liveFeatureEnabled
+                                ? "Show only live sessions in the list (Codex, Claude)"
+                                : "Enable live session detection (Beta) in Settings → Quota Meter."
+                        )
 
-                Button(action: { model.hierarchy.wrappedValue.toggle() }) {
-                    Image(systemName: model.hierarchy.wrappedValue ? "list.bullet.indent" : "list.bullet")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(model.hierarchy.wrappedValue ? Color.accentColor : .secondary)
-                }
-                .buttonStyle(.plain)
-                .help(model.hierarchy.wrappedValue ? "Flat session list (⇧⌘H)" : "Show subagent hierarchy (⇧⌘H)")
+                    Button(action: { model.hierarchy.wrappedValue.toggle() }) {
+                        Image(systemName: model.hierarchy.wrappedValue ? "list.bullet.indent" : "list.bullet")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(model.hierarchy.wrappedValue ? Color.accentColor : .secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help(model.hierarchy.wrappedValue ? "Flat session list (⇧⌘H)" : "Show subagent hierarchy (⇧⌘H)")
 
-                if model.isHierarchyBrowsing {
-                    SessionGroupFoldingMenu(selection: model.folding)
-                        .disabled(!model.hasGroups)
+                    if model.isHierarchyBrowsing {
+                        SessionGroupFoldingMenu(selection: model.folding)
+                            .disabled(!model.hasGroups)
+                    }
                 }
 
                 if tier == .compact {
                     AgentOverflowMenu(specs: model.allAgents)
                 } else {
-                    ForEach(model.pinnedAgents) { spec in
-                        AgentTabToggle(title: spec.title, color: spec.color,
-                                       isMonochrome: model.isMonochrome, isOn: spec.isOn)
-                            .help(spec.id == SessionSource.claude.rawValue
-                                  ? "Show or hide Claude sessions (⌘2)"
-                                  : "Show or hide Codex sessions (⌘1)")
-                    }
-                    // Same crowding rule as the classic toolbar: past four agents
-                    // the non-pinned ones collapse into the Agents menu.
-                    if model.allAgents.count > 4 {
-                        AgentOverflowMenu(specs: model.otherAgents)
-                    } else {
-                        ForEach(model.otherAgents) { spec in
+                    HStack(spacing: LayoutTokens.xs) {
+                        ForEach(model.pinnedAgents) { spec in
                             AgentTabToggle(title: spec.title, color: spec.color,
                                            isMonochrome: model.isMonochrome, isOn: spec.isOn)
-                                .help("Show or hide \(spec.title) sessions in the list")
+                                .help(spec.id == SessionSource.claude.rawValue
+                                      ? "Show or hide Claude sessions (⌘2)"
+                                      : "Show or hide Codex sessions (⌘1)")
+                        }
+                        // Same crowding rule as the classic toolbar: past four agents
+                        // the non-pinned ones collapse into the Agents menu.
+                        if model.allAgents.count > 4 {
+                            AgentOverflowMenu(specs: model.otherAgents)
+                        } else {
+                            ForEach(model.otherAgents) { spec in
+                                AgentTabToggle(title: spec.title, color: spec.color,
+                                               isMonochrome: model.isMonochrome, isOn: spec.isOn)
+                                    .help("Show or hide \(spec.title) sessions in the list")
+                            }
                         }
                     }
                 }

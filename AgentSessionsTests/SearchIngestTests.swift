@@ -2222,6 +2222,177 @@ final class SearchIngestTests: XCTestCase {
         XCTAssertEqual(stored?.originSource, "cli")
     }
 
+    func testLiveProgressEmitsOnInitialIngestResumesAndStaysSilentInSteadyState() async throws {
+        let (db, cleanup) = try makeTestIndexDB()
+        defer { cleanup() }
+        let service = SearchIngestService(db: db)
+
+        let f1 = try makeCodexFixture(named: "rollout-progress-1.jsonl", userText: "alpha one", assistantText: "reply one", in: ingestTempDir)
+        let f2 = try makeCodexFixture(named: "rollout-progress-2.jsonl", userText: "beta two", assistantText: "reply two", in: ingestTempDir)
+        let f3 = try makeCodexFixture(named: "rollout-progress-3.jsonl", userText: "gamma three", assistantText: "reply three", in: ingestTempDir)
+        let refs = try [f1, f2, f3].map { try fileRef(for: $0) }
+
+        let initialEvents = Locked<[SearchIngestService.LiveProgress]>([])
+        let first = try await service.ingest(
+            source: .codex,
+            files: refs,
+            toolIOEnabled: false,
+            yieldNanoseconds: 0,
+            quietSeconds: 0,
+            onProgress: { snapshot in initialEvents.withLock { $0.append(snapshot) } }
+        )
+        XCTAssertEqual(first.processed, 3)
+        let firstSnapshots = initialEvents.withLock { $0 }
+        XCTAssertEqual(firstSnapshots.first, SearchIngestService.LiveProgress(
+            indexed: 0, total: 3, workProcessed: 0, workTotal: 3, alreadyIndexed: 0
+        ))
+        XCTAssertEqual(firstSnapshots.last, SearchIngestService.LiveProgress(
+            indexed: 3, total: 3, workProcessed: 3, workTotal: 3, alreadyIndexed: 0
+        ))
+
+        // Steady-state pass with zero new work emits no progress events.
+        let steadyEvents = Locked<[SearchIngestService.LiveProgress]>([])
+        let steady = try await service.ingest(
+            source: .codex,
+            files: refs,
+            toolIOEnabled: false,
+            yieldNanoseconds: 0,
+            quietSeconds: 0,
+            onProgress: { snapshot in steadyEvents.withLock { $0.append(snapshot) } }
+        )
+        XCTAssertEqual(steady.processed, 0)
+        XCTAssertTrue(steadyEvents.withLock { $0 }.isEmpty)
+
+        // Incremental pass adding one unindexed file preserves alreadyIndexed baseline.
+        let f4 = try makeCodexFixture(named: "rollout-progress-4.jsonl", userText: "delta four", assistantText: "reply four", in: ingestTempDir)
+        let allRefs = refs + [try fileRef(for: f4)]
+        let resumeEvents = Locked<[SearchIngestService.LiveProgress]>([])
+        let resumed = try await service.ingest(
+            source: .codex,
+            files: allRefs,
+            toolIOEnabled: false,
+            yieldNanoseconds: 0,
+            quietSeconds: 0,
+            onProgress: { snapshot in resumeEvents.withLock { $0.append(snapshot) } }
+        )
+        XCTAssertEqual(resumed.processed, 1)
+        let resumeSnapshots = resumeEvents.withLock { $0 }
+        XCTAssertEqual(resumeSnapshots.first, SearchIngestService.LiveProgress(
+            indexed: 3, total: 4, workProcessed: 0, workTotal: 1, alreadyIndexed: 3
+        ))
+        XCTAssertEqual(resumeSnapshots.last, SearchIngestService.LiveProgress(
+            indexed: 4, total: 4, workProcessed: 1, workTotal: 1, alreadyIndexed: 3
+        ))
+
+        // Marking search index stale (Rebuild Search Index) resets alreadyIndexed to 0.
+        try await db.markSearchIndexStale()
+        let rebuildEvents = Locked<[SearchIngestService.LiveProgress]>([])
+        let rebuilt = try await service.ingest(
+            source: .codex,
+            files: allRefs,
+            toolIOEnabled: false,
+            yieldNanoseconds: 0,
+            quietSeconds: 0,
+            onProgress: { snapshot in rebuildEvents.withLock { $0.append(snapshot) } }
+        )
+        XCTAssertEqual(rebuilt.processed, 4)
+        let rebuildSnapshots = rebuildEvents.withLock { $0 }
+        XCTAssertEqual(rebuildSnapshots.first, SearchIngestService.LiveProgress(
+            indexed: 0, total: 4, workProcessed: 0, workTotal: 4, alreadyIndexed: 0
+        ))
+        XCTAssertEqual(rebuildSnapshots.last, SearchIngestService.LiveProgress(
+            indexed: 4, total: 4, workProcessed: 4, workTotal: 4, alreadyIndexed: 0
+        ))
+    }
+
+    @MainActor
+    func testSearchIndexingStatusModelAggregatesMultiSourceWithoutBackwardJumps() {
+        let model = SearchIndexingStatusModel(publishesAppStatus: false, footerGraceNanoseconds: 1_500_000_000)
+
+        model.update(source: .codex, liveProgress: .init(indexed: 0, total: 100, workProcessed: 0, workTotal: 100, alreadyIndexed: 0))
+        model.update(source: .claude, liveProgress: .init(indexed: 0, total: 50, workProcessed: 0, workTotal: 50, alreadyIndexed: 0))
+
+        XCTAssertTrue(model.progress.isIndexing)
+        XCTAssertTrue(model.progress.isBulkOrInitial)
+        XCTAssertTrue(model.showInFooter)
+        XCTAssertEqual(model.progress.indexed, 0)
+        XCTAssertEqual(model.progress.total, 150)
+        XCTAssertEqual(model.progress.activeSources, 2)
+
+        // Claude finishes while Codex is still working: total stays 150 until all sources finish.
+        model.update(source: .codex, liveProgress: .init(indexed: 40, total: 100, workProcessed: 40, workTotal: 100, alreadyIndexed: 0))
+        model.update(source: .claude, liveProgress: .init(indexed: 50, total: 50, workProcessed: 50, workTotal: 50, alreadyIndexed: 0))
+        model.update(source: .claude, liveProgress: nil)
+
+        XCTAssertTrue(model.progress.isIndexing)
+        XCTAssertEqual(model.progress.indexed, 90)
+        XCTAssertEqual(model.progress.total, 150)
+        XCTAssertEqual(model.progress.percent, 60)
+        XCTAssertEqual(model.progress.activeSources, 1)
+
+        // Last active source finishes: state resets cleanly.
+        model.update(source: .codex, liveProgress: nil)
+        XCTAssertEqual(model.progress, .empty)
+        XCTAssertFalse(model.progress.isIndexing)
+        XCTAssertFalse(model.showInFooter)
+    }
+
+    @MainActor
+    func testSearchIndexingStatusModelSuppressesBannerAndDelaysFooterForSmallDelta() async {
+        let model = SearchIndexingStatusModel(publishesAppStatus: false, footerGraceNanoseconds: 40_000_000)
+
+        model.update(source: .codex, liveProgress: .init(indexed: 200, total: 202, workProcessed: 0, workTotal: 2, alreadyIndexed: 200))
+        XCTAssertTrue(model.progress.isIndexing)
+        XCTAssertFalse(model.progress.isBulkOrInitial)
+        XCTAssertFalse(model.showInFooter)
+
+        // Quick completion never shows footer indicator.
+        model.update(source: .codex, liveProgress: nil)
+        XCTAssertFalse(model.showInFooter)
+
+        // A small update that takes longer than the grace window surfaces in the footer.
+        model.update(source: .codex, liveProgress: .init(indexed: 200, total: 201, workProcessed: 0, workTotal: 1, alreadyIndexed: 200))
+        XCTAssertFalse(model.showInFooter)
+        try? await Task.sleep(nanoseconds: 90_000_000)
+        XCTAssertTrue(model.showInFooter)
+
+        model.update(source: .codex, liveProgress: nil)
+        XCTAssertFalse(model.showInFooter)
+    }
+
+    @MainActor
+    func testSearchIndexingStatusModelPrunesDisabledSources() {
+        let model = SearchIndexingStatusModel(publishesAppStatus: false)
+        model.update(source: .claude, liveProgress: .init(indexed: 5, total: 25, workProcessed: 5, workTotal: 25, alreadyIndexed: 0))
+        XCTAssertTrue(model.progress.isIndexing)
+
+        model.pruneDisabledSources(enabled: [.claude: false, .codex: true])
+        XCTAssertEqual(model.progress, .empty)
+        XCTAssertFalse(model.showInFooter)
+    }
+
+    func testSearchIndexingDisplayPolicyFloorsPercentAndFormatsCopy() {
+        let almostDone = UnifiedSessionIndexer.SearchIndexingProgress(
+            indexed: 999, total: 1000, workProcessed: 999, workTotal: 1000, alreadyIndexedAtStart: 0, activeSources: 1
+        )
+        XCTAssertEqual(almostDone.percent, 99)
+        let footer = SearchIndexingDisplayPolicy.footerStatusText(for: almostDone)
+        let formattedTotal = 1000.formatted()
+        XCTAssertTrue(footer.contains("999/\(formattedTotal)"), "unexpected footer: \(footer)")
+        XCTAssertTrue(footer.contains("99%"), "unexpected footer: \(footer)")
+        XCTAssertEqual(
+            SearchIndexingDisplayPolicy.bannerCountText(for: almostDone),
+            "999 of \(formattedTotal) (99%)"
+        )
+
+        let unknownTotal = UnifiedSessionIndexer.SearchIndexingProgress(
+            indexed: 0, total: 0, workProcessed: 0, workTotal: 1, alreadyIndexedAtStart: 0, activeSources: 1
+        )
+        XCTAssertNil(unknownTotal.percent)
+        XCTAssertNil(SearchIndexingDisplayPolicy.bannerCountText(for: unknownTotal))
+        XCTAssertFalse(SearchIndexingDisplayPolicy.footerStatusText(for: unknownTotal).isEmpty)
+    }
+
 }
 
 @MainActor

@@ -14,7 +14,7 @@ struct CrashReportDetector {
 
     init(fileManager: FileManager = .default,
          reportsRootURL: URL? = nil,
-         appName: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Agent Sessions",
+         appName: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "SessionRecall",
          bundleIdentifier: String = Bundle.main.bundleIdentifier ?? "com.triada.AgentSessions",
          appVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown",
          appBuild: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown",

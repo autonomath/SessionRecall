@@ -93,7 +93,7 @@ actor AuthStatusNotifier {
         guard store.shouldNotify(provider: provider, state: current.state) else { return }
         gate.post(
             title: String(localized: current.headline),
-            body: String(localized: "Open Agent Sessions to see how to fix it.", comment: "Body of an authentication problem notification.")
+            body: String(localized: "Open SessionRecall to see how to fix it.", comment: "Body of an authentication problem notification.")
         )
     }
 }

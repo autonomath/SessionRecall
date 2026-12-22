@@ -48,6 +48,12 @@ enum AppWindowRouter {
     @MainActor private static var pendingSearchFocus: Bool = false
     @MainActor private static var keyOnActivationObserver: NSObjectProtocol?
     @MainActor private static var keyOnActivationGeneration: Int = 0
+    /// Sessions windows SwiftUI has closed. AppKit can keep a closed window in NSApp.windows,
+    /// and ordering it front again shows its last contents, but SwiftUI no longer runs that
+    /// view's change handlers: a search updated the count and not the list, and changing the
+    /// In filter searched nothing.
+    @MainActor private static let closedMainWindows = NSHashTable<NSWindow>.weakObjects()
+    @MainActor private static var mainWindowCloseObserver: NSObjectProtocol?
 
     @MainActor private static func existingWindow(identifier: String) -> NSWindow? {
         NSApp.windows.first(where: { $0.identifier?.rawValue == identifier })
@@ -61,16 +67,35 @@ enum AppWindowRouter {
             || identifier.hasPrefix(mainWindowSceneIdentifier + "-AppWindow-")
     }
 
+    /// Starts noting which sessions windows close. Calling it again does nothing.
+    @MainActor static func observeMainWindowCloses() {
+        guard mainWindowCloseObserver == nil else { return }
+        mainWindowCloseObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: nil, queue: .main
+        ) { note in
+            MainActor.assumeIsolated {
+                guard let window = note.object as? NSWindow, isAgentSessionsWindow(window) else { return }
+                closedMainWindows.add(window)
+            }
+        }
+    }
+
+    /// The sessions window to bring forward: one on screen, then a minimized one, then one
+    /// never shown (a launch can restore it hidden). Nil when the only ones left were closed,
+    /// so a new window has to be opened.
+    @MainActor static func reusableMainWindow(in windows: [NSWindow]) -> NSWindow? {
+        let mains = windows.filter { isAgentSessionsWindow($0) && !closedMainWindows.contains($0) }
+        return mains.first(where: \.isVisible)
+            ?? mains.first(where: \.isMiniaturized)
+            ?? mains.first
+    }
+
     @MainActor static func showAgentSessionsWindow() {
         if NSApp.isHidden { NSApp.unhide(nil) }
         if !NSApp.isActive { makeSessionsWindowKeyOnceActive() }
         NSApp.activate(ignoringOtherApps: true)
-        // Closed windows can linger in NSApp.windows, so prefer one already on
-        // screen, then a minimized one, before reshowing a closed one.
-        let mains = NSApp.windows.filter(isAgentSessionsWindow)
-        if let main = mains.first(where: \.isVisible)
-            ?? mains.first(where: \.isMiniaturized)
-            ?? mains.first {
+        // A closed window stays closed: openWindow makes a new one SwiftUI keeps up to date.
+        if let main = reusableMainWindow(in: NSApp.windows) {
             if main.isMiniaturized { main.deminiaturize(nil) }
             main.makeKeyAndOrderFront(nil)
             return
@@ -452,12 +477,13 @@ struct AgentSessionsApp: App {
 
     var body: some Scene {
         // Default unified window
-        WindowGroup("Agent Sessions", id: AppWindowRouter.mainWindowSceneIdentifier) {
+        WindowGroup("SessionRecall", id: AppWindowRouter.mainWindowSceneIdentifier) {
             unifiedWindowRoot
         }
+        .windowToolbarStyle(.unifiedCompact)
         .commands {
             CommandGroup(replacing: .appInfo) {
-                Button("About Agent Sessions") {
+                Button("About SessionRecall") {
                     PreferencesWindowController.shared.show(indexer: indexer, updaterController: updaterController, initialTab: .about)
                     NSApp.activate(ignoringOtherApps: true)
                 }
@@ -796,6 +822,7 @@ final class AgentSessionsApplicationDelegate: NSObject, NSApplicationDelegate {
     /// precondition. `startIfNeeded()` is idempotent and a no-op while the feature
     /// toggle is off.
     func applicationDidFinishLaunching(_ notification: Notification) {
+        AppWindowRouter.observeMainWindowCloses()
         guard !AppRuntime.isRunningTests else { return }
         Task { @MainActor in ClaudeCloudLiveModel.shared.startIfNeeded() }
         OpenCodePresenceIntegrationModel.shared.start()
@@ -1333,7 +1360,7 @@ extension AgentSessionsApp {
         alert.alertStyle = .warning
         alert.messageText = String(localized: "Crash report detected", comment: "Title of the crash recovery alert.")
         alert.informativeText = String(
-            localized: "Agent Sessions detected \(newCrashCount) new crash reports from a prior run. You can email the report directly or export it and open a GitHub issue: https://github.com/autonomath/SessionRecall/issues/new",
+            localized: "SessionRecall detected \(newCrashCount) new crash reports from a prior run. You can email the report directly or export it and open a GitHub issue: https://github.com/autonomath/SessionRecall/issues/new",
             comment: "Crash recovery explanation. The count needs plural variants; the product name and URL remain verbatim."
         )
         alert.addButton(withTitle: String(localized: "Email Crash Report", comment: "Button that opens an email draft for a crash report."))

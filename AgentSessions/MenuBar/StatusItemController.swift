@@ -83,7 +83,7 @@ final class StatusItemController: NSObject {
             menu.addItem(makeTitleItem(String(localized: "\(summary.activeCount) active • \(summary.waitingCount) waiting", comment: "Menu bar summary of active and waiting agent sessions.")))
             let sessionsVisible = AppWindowRouter.isAgentSessionsWindowVisible
             menu.addItem(makeActionItem(
-                title: sessionsVisible ? String(localized: "Hide Agent Sessions", comment: "Menu command that hides the main app window.") : String(localized: "Open Agent Sessions", comment: "Menu command that opens the main app window."),
+                title: sessionsVisible ? String(localized: "Hide SessionRecall", comment: "Menu command that hides the main app window.") : String(localized: "Open SessionRecall", comment: "Menu command that opens the main app window."),
                 action: sessionsVisible ? #selector(hideAgentSessions) : #selector(openAgentSessions)
             ))
         }

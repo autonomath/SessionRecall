@@ -55,6 +55,7 @@ struct FirstRunSetupView: View {
     @State private var didAnimateCount: Bool = false
     /// Cheap raw per-source counts; skip the expensive visible-filter when unchanged.
     @State private var lastRawCounts: [SessionSource: Int] = [:]
+    @State private var isScanningSessions: Bool = false
     @StateObject private var availabilityModel = FirstRunAgentAvailabilityModel()
 
     private var palette: OnboardingPalette { OnboardingPalette(colorScheme: colorScheme) }
@@ -95,8 +96,10 @@ struct FirstRunSetupView: View {
             seedQuotaMeterOnForFreshInstall()
             loadIndexedSessionsSnapshotIfNeeded()
             handleSessionDataUpdate()
+            updateScanningState()
         }
         .onReceive(anySourceSessionsChanged) { _ in handleSessionDataUpdate() }
+        .onReceive(anySourceIndexingChanged) { _ in updateScanningState() }
     }
 
     /// One subscription over every source's `allSessions`, replacing twelve hand-written
@@ -107,6 +110,13 @@ struct FirstRunSetupView: View {
     private var anySourceSessionsChanged: AnyPublisher<[Session], Never> {
         Publishers.MergeMany(SessionSourceRegistry.ordered.map {
             catalog[$0.descriptor.source].handle.allSessions
+        })
+        .eraseToAnyPublisher()
+    }
+
+    private var anySourceIndexingChanged: AnyPublisher<Bool, Never> {
+        Publishers.MergeMany(SessionSourceRegistry.ordered.map {
+            catalog[$0.descriptor.source].handle.isIndexing
         })
         .eraseToAnyPublisher()
     }
@@ -138,21 +148,40 @@ struct FirstRunSetupView: View {
     private var sessionsBlock: some View {
         setupBlock(title: Self.sessionsSectionTitle, fill: true) {
             VStack(spacing: 12) {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    CountingSessionsFoundText(
-                        value: animatedPrimarySessions,
-                        numberFont: .system(size: 40, weight: .regular, design: .default),
-                        labelFont: .system(size: 15, weight: .bold, design: .rounded),
-                        numberColor: palette.accentBlue
-                    )
-                    if hiddenSessionsCount > 0 {
-                        Spacer(minLength: 8)
-                        Text("\(formattedCount(hiddenSessionsCount)) hidden")
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        CountingSessionsFoundText(
+                            value: animatedPrimarySessions,
+                            numberFont: .system(size: 40, weight: .regular, design: .default),
+                            labelFont: .system(size: 15, weight: .bold, design: .rounded),
+                            numberColor: palette.accentBlue
+                        )
+                        if isScanningSessions {
+                            HStack(spacing: 5) {
+                                ProgressView()
+                                    .controlSize(.mini)
+                                Text("Scanning sessions…",
+                                     comment: "First-run setup: shown while discovering sessions on disk.")
+                                    .font(.system(size: 11, weight: .regular, design: .default))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        if hiddenSessionsCount > 0 {
+                            Spacer(minLength: 8)
+                            Text("\(formattedCount(hiddenSessionsCount)) hidden")
+                                .font(.system(size: 11, weight: .regular, design: .default))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    if coordinator.didPresentFreshInstallThisLaunch || isScanningSessions {
+                        Text("Full-text search indexes in the background while you browse.",
+                             comment: "First-run setup: explains that full-text search indexing runs in the background after initial setup.")
                             .font(.system(size: 11, weight: .regular, design: .default))
                             .foregroundStyle(.secondary)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
 
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
@@ -306,6 +335,15 @@ struct FirstRunSetupView: View {
         lastRawCounts = raw
         refreshSessionCounts()
         updateAnimatedCount(animated: !reduceMotion)
+    }
+
+    private func updateScanningState() {
+        let scanning = SessionSource.allCases.contains { source in
+            isAgentEnabled(source) && catalog[source].handle.currentIsIndexing()
+        }
+        if scanning != isScanningSessions {
+            isScanningSessions = scanning
+        }
     }
 
     private func rawCountsSignature() -> [SessionSource: Int] {

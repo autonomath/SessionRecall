@@ -17,7 +17,7 @@ extension PreferencesView {
                             .frame(width: 16, height: 16)
                             .cornerRadius(3)
                     }
-                    Text("Agent Sessions")
+                    Text("SessionRecall")
                         .font(.headline)
                         .fontWeight(.semibold)
                 }
@@ -36,37 +36,39 @@ extension PreferencesView {
 
                 labeledRow("Security & Privacy:") {
                     Button("Security & Privacy") {
-                        UpdateCheckModel.shared.openURL("https://github.com/jazzyalex/agent-sessions/blob/main/docs/security.md")
+                        UpdateCheckModel.shared.openURL("https://github.com/autonomath/SessionRecall/blob/main/docs/security.md")
                     }
                     .buttonStyle(.link)
                 }
 
                 labeledRow("License:") {
                     Button("MIT License") {
-                        UpdateCheckModel.shared.openURL("https://github.com/jazzyalex/agent-sessions/blob/main/LICENSE")
+                        UpdateCheckModel.shared.openURL("https://github.com/autonomath/SessionRecall/blob/main/LICENSE")
                     }
                     .buttonStyle(.link)
                 }
 
                 labeledRow("Website:") {
-                    Button("jazzyalex.github.io/agent-sessions") {
-                        UpdateCheckModel.shared.openURL("https://jazzyalex.github.io/agent-sessions/")
+                    Button("autonomath.github.io/SessionRecall") {
+                        UpdateCheckModel.shared.openURL("https://autonomath.github.io/SessionRecall/")
                     }
                     .buttonStyle(.link)
                 }
 
                 labeledRow("GitHub:") {
-                    Button("github.com/jazzyalex/agent-sessions") {
-                        UpdateCheckModel.shared.openURL("https://github.com/jazzyalex/agent-sessions")
+                    Button("github.com/autonomath/SessionRecall") {
+                        UpdateCheckModel.shared.openURL("https://github.com/autonomath/SessionRecall")
                     }
                     .buttonStyle(.link)
                 }
 
-                labeledRow("X (Twitter):") {
-                    Button("@jazzyalex") {
-                        UpdateCheckModel.shared.openURL("https://x.com/jazzyalex")
+                if !AppRuntime.isSessionRecall {
+                    labeledRow("X (Twitter):") {
+                        Button("@jazzyalex") {
+                            UpdateCheckModel.shared.openURL("https://x.com/jazzyalex")
+                        }
+                        .buttonStyle(.link)
                     }
-                    .buttonStyle(.link)
                 }
             }
 
@@ -107,12 +109,14 @@ extension PreferencesView {
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
-                labeledRow("Email:") {
-                    Button("jazzyalex@gmail.com") {
-                        sendPendingCrashReports()
+                if !AppRuntime.isSessionRecall {
+                    labeledRow("Email:") {
+                        Button("jazzyalex@gmail.com") {
+                            sendPendingCrashReports()
+                        }
+                        .buttonStyle(.link)
+                        .help("Open a pre-filled email draft with the latest crash report in the message body.")
                     }
-                    .buttonStyle(.link)
-                    .help("Open a pre-filled email draft with the latest crash report in the message body.")
                 }
 
                 labeledRow("Pending reports:") {

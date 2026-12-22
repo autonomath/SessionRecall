@@ -39,11 +39,13 @@ EXPECTED_INFO_PLIST_KEYS = {
 }
 PLANNED_TRANSLATION_LOCALES = {"zh-Hans"}
 REQUIRED_INFO_COMMENT_KEYS = {"CFBundleDisplayName", "CFBundleName"}
-EXPECTED_LOCALIZABLE_KEY_COUNT = 1963
+EXPECTED_LOCALIZABLE_KEY_COUNT = 1979
 EXPECTED_LOCALIZABLE_KEY_SHA256 = (
-    "78ea7931bfaf377644f85fb83c35ab4fe84e76ba0b18538c9a2ce8fc683554d4"
+    "0122eeaee7292d1ce29c06bdc035884100062a838472d12283c85d6f3a8a58fd"
 )
 PRESERVED_TERMS = (
+    "github.com/autonomath/SessionRecall",
+    "autonomath.github.io/SessionRecall",
     "SessionRecall",
     "Agent Sessions",
     "GitHub Copilot CLI",

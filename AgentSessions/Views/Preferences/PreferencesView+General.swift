@@ -270,7 +270,7 @@ extension PreferencesView {
             sectionHeader("Saved Sessions")
             VStack(alignment: .leading, spacing: 12) {
                 Toggle("Save also keeps locally", isOn: $starPinsSessions)
-                    .help("When enabled, saving a session also archives its source files into Agent Sessions storage so it cannot disappear when the upstream CLI prunes history.")
+                    .help("When enabled, saving a session also archives its source files into SessionRecall storage so it cannot disappear when the upstream CLI prunes history.")
                 HStack(spacing: 12) {
                     Text("Stop syncing after inactivity")
                     Picker("", selection: $stopSyncAfterInactivityMinutes) {
@@ -281,7 +281,7 @@ extension PreferencesView {
                     .labelsHidden()
                     .frame(width: 120)
                 }
-                .help("After a saved session stops changing upstream for this long, Agent Sessions stops syncing the local copy. If it changes later, syncing resumes.")
+                .help("After a saved session stops changing upstream for this long, SessionRecall stops syncing the local copy. If it changes later, syncing resumes.")
                 Toggle("Remove from Saved deletes local copy", isOn: $unstarRemovesArchive)
                     .help("When enabled, removing a session from Saved also deletes the local archive copy. By default, removing from Saved is non-destructive.")
             }
@@ -290,7 +290,7 @@ extension PreferencesView {
                 get: { UserDefaults.standard.object(forKey: PreferencesKey.Advanced.hideDockIcon) as? Bool ?? false },
                 set: { DockIconPreferenceController.setDockIconHidden($0) }
             ))
-            .help("Removes Agent Sessions from the Dock while the Quota Meter in the notch, or a pinned Quota Meter on the desktop, keeps the app reachable. Hiding the Dock icon without either moves the Quota Meter to the notch.")
+            .help("Removes SessionRecall from the Dock while the Quota Meter in the notch, or a pinned Quota Meter on the desktop, keeps the app reachable. Hiding the Dock icon without either moves the Quota Meter to the notch.")
 
             sectionHeader("Claude Archived Sessions")
             VStack(alignment: .leading, spacing: 8) {
@@ -298,8 +298,8 @@ extension PreferencesView {
                     get: { UserDefaults.standard.bool(forKey: PreferencesKey.Advanced.allowClaudeArchiveRestore) },
                     set: { UserDefaults.standard.set($0, forKey: PreferencesKey.Advanced.allowClaudeArchiveRestore) }
                 ))
-                .help("Agent Sessions is otherwise read-only. Enabling this lets it modify Claude Desktop's session metadata to un-archive a session. Best done while Claude Desktop is quit, since Claude may overwrite the change. Your transcripts are never altered.")
-                Text("Off by default. Agent Sessions only writes to Claude's files when this is enabled.")
+                .help("SessionRecall is otherwise read-only. Enabling this lets it modify Claude Desktop's session metadata to un-archive a session. Best done while Claude Desktop is quit, since Claude may overwrite the change. Your transcripts are never altered.")
+                Text("Off by default. SessionRecall only writes to Claude's files when this is enabled.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -586,6 +586,7 @@ struct SearchPreferencesPane: View {
     /// Field choices live in plain defaults keys; bumping this redraws their rows.
     @State private var fieldsVersion = 0
     @State private var coverage: (indexed: Int, total: Int, bytes: Int64)?
+    @State private var liveIndexingProgress: UnifiedSessionIndexer.SearchIndexingProgress = SearchIndexingStatusModel.sharedAppProgress
     @State private var confirmRebuild = false
     @State private var confirmToolOutputOff = false
     @State private var offerRebuildForToolOutput = false
@@ -685,10 +686,27 @@ struct SearchPreferencesPane: View {
                  : "Tool output is not indexed. After turning this on, rebuild the index to search it again.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if liveIndexingProgress.isIndexing {
+                HStack(spacing: 6) {
+                    ProgressView()
+                        .controlSize(.mini)
+                    if liveIndexingProgress.total > 0, let percent = liveIndexingProgress.percent {
+                        Text("Indexing in the background (\(liveIndexingProgress.indexed) of \(liveIndexingProgress.total), \(percent)%)…",
+                             comment: "Settings, Search: status line while sessions are being indexed in the background.")
+                    } else {
+                        Text("Indexing in the background…",
+                             comment: "Settings, Search: status line while sessions are being indexed in the background without counts.")
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+            }
             if let coverage {
                 VStack(alignment: .leading, spacing: LayoutTokens.xs) {
                     HStack {
                         Text("\(coverage.indexed) of \(coverage.total) sessions indexed")
+                            .monospacedDigit()
                         Spacer()
                         Text("\(ByteCountFormatter.string(fromByteCount: coverage.bytes, countStyle: .file)) on disk")
                             .foregroundStyle(.secondary)
@@ -705,6 +723,21 @@ struct SearchPreferencesPane: View {
                 .foregroundStyle(.secondary)
         }
         .task { await loadCoverage() }
+        .task(id: liveIndexingProgress.isIndexing) {
+            guard liveIndexingProgress.isIndexing else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1.5))
+                guard !Task.isCancelled else { break }
+                await loadCoverage()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: SearchIndexingStatusModel.progressDidChangeNotification)) { _ in
+            let wasIndexing = liveIndexingProgress.isIndexing
+            liveIndexingProgress = SearchIndexingStatusModel.sharedAppProgress
+            if wasIndexing && !liveIndexingProgress.isIndexing {
+                Task { await loadCoverage() }
+            }
+        }
         .alert("Rebuild the search index?", isPresented: $confirmRebuild) {
             Button("Rebuild") { NotificationCenter.default.post(name: .requestSearchIndexRebuild, object: nil) }
             Button("Cancel", role: .cancel) {}

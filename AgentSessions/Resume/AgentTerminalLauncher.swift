@@ -367,7 +367,7 @@ enum AgentTerminalLauncher {
             try process.run()
             guard process.waitForExit(timeout: timeout) else {
                 throw NSError(domain: domain, code: 5, userInfo: [NSLocalizedDescriptionKey:
-                    "Ghostty launch timed out. Check the Automation permission for Agent Sessions in System Settings and try again."])
+                    "Ghostty launch timed out. Check the Automation permission for SessionRecall in System Settings and try again."])
             }
             guard process.terminationStatus == 0 else {
                 let reader = try FileHandle(forReadingFrom: errorURL)

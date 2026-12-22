@@ -496,6 +496,7 @@ private struct IndexingStatusView: View {
             IndexingIndicator(isVisible: isBusy)
             Text(text)
                 .font(.system(size: 12))
+                .monospacedDigit()
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }

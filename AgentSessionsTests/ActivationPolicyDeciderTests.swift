@@ -169,6 +169,33 @@ final class ActivationPolicyDeciderTests: XCTestCase {
         XCTAssertTrue(meter.isVisible)
     }
 
+    /// A closed sessions window can stay in NSApp.windows. Ordering it front again showed a
+    /// window whose search no longer updated the list, so the Dock click must open a new one.
+    @MainActor
+    func testDockReopenDoesNotReuseAClosedSessionsWindow() {
+        func window(_ identifier: String) -> NSWindow {
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 120, height: 60),
+                                  styleMask: [.titled], backing: .buffered, defer: false)
+            window.identifier = NSUserInterfaceItemIdentifier(identifier)
+            window.isReleasedWhenClosed = false
+            window.isRestorable = false
+            window.alphaValue = 0
+            return window
+        }
+        AppWindowRouter.observeMainWindowCloses()
+
+        let closed = window(AppWindowRouter.mainWindowIdentifier)
+        closed.orderFront(nil)
+        closed.close()
+        XCTAssertFalse(closed.isVisible)
+        XCTAssertNil(AppWindowRouter.reusableMainWindow(in: [closed]))
+
+        // A window a launch restored without showing was never closed, so it is still reused.
+        let restored = window(AppWindowRouter.mainWindowSceneIdentifier + "-AppWindow-1")
+        defer { restored.close() }
+        XCTAssertTrue(AppWindowRouter.reusableMainWindow(in: [closed, restored]) === restored)
+    }
+
     @MainActor
     func testDockMenuAlwaysOffersHideDockIcon() {
         let delegate = AgentSessionsApplicationDelegate()

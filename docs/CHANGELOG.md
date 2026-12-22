@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## SessionRecall 1.5.5 - 2026-12-22
+
+- Added live background search-indexing progress visibility: a compact dismissible progress banner at the top of the session list during initial or bulk indexing, live progress counts in the footer (`Indexing search X/Y (Z%)…` and `N still indexing`), an active `Indexing (N left)` indicator in the search filter bar, live progress and coverage polling in Settings → Search, and clearer initial-scan messaging in first-run setup.
+- New SessionRecall macOS app icon and matching website favicon.
+- Replaced remaining user-facing "Agent Sessions" branding across the window title, About pane, menus, settings, onboarding, auth banners, and crash reporting with "SessionRecall", and hid upstream-only onboarding prompts.
+- Tightened toolbar filter-pill cluster spacing and padding, reclaimed dead trailing space in the search field, and switched the main window to a compact unified toolbar.
+- Fixed reopening a closed sessions window: clicking the Dock icon, pressing the global search shortcut, or using Quota Meter buttons now opens a fresh working window instead of ordering a lingering closed window front whose search and filter handlers had stopped running.
+
 ## SessionRecall 1.5.4 - 2026-12-22
 
 - Replaced the monospaced session-list table fonts with native macOS proportional SF Pro typography (with tabular digits for Date, Msgs, and Size) so titles, search excerpts, and metadata are easier to scan.

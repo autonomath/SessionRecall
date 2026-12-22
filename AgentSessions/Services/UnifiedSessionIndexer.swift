@@ -562,6 +562,42 @@ final class UnifiedSessionIndexer: ObservableObject {
             return Int((Double(clamped) / Double(total)) * 100.0)
         }
     }
+    struct SearchIndexingProgress: Equatable, Sendable {
+        let indexed: Int
+        let total: Int
+        let workProcessed: Int
+        let workTotal: Int
+        let alreadyIndexedAtStart: Int
+        let activeSources: Int
+
+        static let empty = SearchIndexingProgress(
+            indexed: 0,
+            total: 0,
+            workProcessed: 0,
+            workTotal: 0,
+            alreadyIndexedAtStart: 0,
+            activeSources: 0
+        )
+
+        var isIndexing: Bool { activeSources > 0 && workTotal > 0 }
+
+        var remaining: Int { max(0, workTotal - workProcessed) }
+
+        var percent: Int? {
+            guard total > 0 else { return nil }
+            let clamped = min(max(indexed, 0), total)
+            return Int((Double(clamped) / Double(total)) * 100.0)
+        }
+
+        /// True for an initial index build, resuming an incomplete index, enabling a new
+        /// agent with many chats, or rebuilding the search index — as opposed to a routine
+        /// 1–9 chat steady-state sync.
+        var isBulkOrInitial: Bool {
+            guard isIndexing else { return false }
+            if alreadyIndexedAtStart == 0 { return true }
+            return workTotal >= 10
+        }
+    }
     struct CoreProviderSnapshot {
         let source: SessionSource
         let enabled: Bool
@@ -846,6 +882,11 @@ final class UnifiedSessionIndexer: ObservableObject {
     /// be undefined behavior. `nil` only if opening the DB failed at launch.
     private let searchIngestService: SearchIngestService?
     private let searchIngestCoordinator = SearchIngestCoordinatorBox()
+    /// Isolated observable holder for background full-text search indexing progress.
+    /// Kept as a plain `let` (not `@Published`) so ticking search-ingest progress
+    /// redraws only the compact status banner, footer, and Settings views — never the
+    /// full session table.
+    let searchIndexingStatus: SearchIndexingStatusModel
     private let backgroundNewSessionMonitorIntervalSeconds: UInt64 = 60
     private let foregroundNewSessionMonitorIntervalSeconds: UInt64 = 5 * 60
     private let backgroundMonitorRefreshMinimumIntervalSeconds: TimeInterval = 3 * 60
@@ -898,6 +939,7 @@ final class UnifiedSessionIndexer: ObservableObject {
                      "UnifiedSessionIndexer needs a handle for every SessionSource; missing \(Set(SessionSource.allCases).subtracting(handles.keys))")
         self.handles = handles
         self.providerRefreshCoordinator = ProviderRefreshCoordinator(coalesceWindowSeconds: 10)
+        self.searchIndexingStatus = SearchIndexingStatusModel(publishesAppStatus: !AppRuntime.isRunningTests)
         self.searchIngestService = (try? IndexDB()).map { db in
             SearchIngestService(db: db, economicsIndexer: { session in
                 guard SessionTelemetryEngine.dispatchableSources.contains(session.source),
@@ -1314,6 +1356,10 @@ final class UnifiedSessionIndexer: ObservableObject {
         if value(.cline) != clineAgentEnabled { clineAgentEnabled = value(.cline) }
         if value(.deepseekHarness) != deepSeekHarnessAgentEnabled {
             deepSeekHarnessAgentEnabled = value(.deepseekHarness)
+        }
+        let statusModel = searchIndexingStatus
+        Task { @MainActor [weak statusModel] in
+            statusModel?.pruneDisabledSources(enabled: next)
         }
     }
 
@@ -2397,17 +2443,24 @@ final class UnifiedSessionIndexer: ObservableObject {
         guard let service = searchIngestService else { return }
         let coordinator = searchIngestCoordinator
         let providerHandle = handle(source)
+        let statusModel = searchIndexingStatus
         // Resolve every dependency before creating the caller-side request task. Neither
         // that task nor the tracked ingest captures `self`, so an active ingest cannot keep
         // UnifiedSessionIndexer alive and prevent its deinit-time cancellation. The actor
         // atomically decides whether to start and installs only the winning task; if deinit's
         // `cancelAll()` reaches it first, the request is rejected after teardown.
+        let reportProgress: @Sendable (SessionSource, SearchIngestService.LiveProgress?) -> Void = { [weak statusModel] source, liveProgress in
+            Task { @MainActor [weak statusModel] in
+                statusModel?.update(source: source, liveProgress: liveProgress)
+            }
+        }
         Task {
             await coordinator.requestTracked(source: source) {
                 await Self.runSearchIngestLoop(source: source,
                                                service: service,
                                                coordinator: coordinator,
-                                               providerHandle: providerHandle)
+                                               providerHandle: providerHandle,
+                                               onProgress: reportProgress)
             }
         }
     }
@@ -2420,20 +2473,26 @@ final class UnifiedSessionIndexer: ObservableObject {
     private static func runSearchIngestLoop(source: SessionSource,
                                             service: SearchIngestService,
                                             coordinator: SearchIngestCoordinatorBox,
-                                            providerHandle: ProviderHandle) async {
+                                            providerHandle: ProviderHandle,
+                                            onProgress: @escaping @Sendable (SessionSource, SearchIngestService.LiveProgress?) -> Void) async {
+        defer { onProgress(source, nil) }
         var runAgain = true
         while runAgain {
             if Task.isCancelled { break }
             await performSearchIngestOnce(source: source,
                                           service: service,
-                                          providerHandle: providerHandle)
+                                          providerHandle: providerHandle,
+                                          onProgress: { liveProgress in
+                                              onProgress(source, liveProgress)
+                                          })
             runAgain = await coordinator.finish(source: source)
         }
     }
 
     private static func performSearchIngestOnce(source: SessionSource,
                                                 service: SearchIngestService,
-                                                providerHandle: ProviderHandle) async {
+                                                providerHandle: ProviderHandle,
+                                                onProgress: (@Sendable (SearchIngestService.LiveProgress) -> Void)? = nil) async {
         let input = await MainActor.run { () -> ([SearchIngestService.FileRef], SearchIngestService.IdentitySnapshot?, SearchIngestService.LivePathAuthority) in
             let files = searchFileRefs(for: providerHandle.currentSessions())
             let liveAuthority: SearchIngestService.LivePathAuthority
@@ -2465,7 +2524,8 @@ final class UnifiedSessionIndexer: ObservableObject {
                                                     files: files,
                                                     toolIOEnabled: toolIOEnabled,
                                                     identitySnapshot: identitySnapshot,
-                                                    livePathAuthority: livePathAuthority)
+                                                    livePathAuthority: livePathAuthority,
+                                                    onProgress: onProgress)
             Perf.event("searchIngest", "source=\(source.rawValue) files=\(progress.total) skipped=\(progress.skipped) processed=\(progress.processed) end")
         } catch is CancellationError {
             Perf.event("searchIngest", "source=\(source.rawValue) files=\(files.count) skipped=? cancelled")
@@ -3324,3 +3384,129 @@ final class UnifiedSessionIndexer: ObservableObject {
             return text
         }
     }
+
+/// Isolated observable status model for background full-text search indexing.
+/// Held as a plain `let` on `UnifiedSessionIndexer` so progress ticks redraw only
+/// the compact banner, footer, and Settings views without invalidating the session table.
+@MainActor
+final class SearchIndexingStatusModel: ObservableObject {
+    static let progressDidChangeNotification = Notification.Name("AgentSessionsSearchIndexingProgressDidChange")
+
+    /// Latest search-indexing progress from the live app's unified indexer, so
+    /// secondary windows (such as Settings → Search) can show current state on open.
+    private(set) static var sharedAppProgress: UnifiedSessionIndexer.SearchIndexingProgress = .empty
+
+    @Published private(set) var progress: UnifiedSessionIndexer.SearchIndexingProgress = .empty
+    /// True when the footer should display search-indexing progress. Turns on
+    /// immediately for initial/bulk indexing and after a short grace delay for
+    /// tiny steady-state updates so 1-file syncs never flicker, while a single
+    /// huge transcript still reports progress.
+    @Published private(set) var showInFooter: Bool = false
+
+    private struct SourceEntry: Equatable {
+        var progress: SearchIngestService.LiveProgress
+        var isActive: Bool
+    }
+
+    private var entriesBySource: [SessionSource: SourceEntry] = [:]
+    private let publishesAppStatus: Bool
+    private let footerGraceNanoseconds: UInt64
+    private var footerGraceTask: Task<Void, Never>?
+
+    init(publishesAppStatus: Bool = false,
+         footerGraceNanoseconds: UInt64 = 1_500_000_000) {
+        self.publishesAppStatus = publishesAppStatus
+        self.footerGraceNanoseconds = footerGraceNanoseconds
+    }
+
+    func update(source: SessionSource, liveProgress: SearchIngestService.LiveProgress?) {
+        if let liveProgress {
+            guard liveProgress.workTotal > 0 else { return }
+            entriesBySource[source] = SourceEntry(progress: liveProgress, isActive: true)
+        } else {
+            guard var entry = entriesBySource[source], entry.isActive else { return }
+            entry.isActive = false
+            entriesBySource[source] = entry
+        }
+        recompute()
+    }
+
+    func pruneDisabledSources(enabled: [SessionSource: Bool]) {
+        let disabled = entriesBySource.keys.filter { !(enabled[$0] ?? false) }
+        guard !disabled.isEmpty else { return }
+        for source in disabled {
+            entriesBySource.removeValue(forKey: source)
+        }
+        recompute()
+    }
+
+    private func recompute() {
+        let activeCount = entriesBySource.values.reduce(into: 0) { count, entry in
+            if entry.isActive { count += 1 }
+        }
+        let next: UnifiedSessionIndexer.SearchIndexingProgress
+        if activeCount == 0 {
+            entriesBySource.removeAll()
+            next = .empty
+        } else {
+            var indexed = 0
+            var total = 0
+            var workProcessed = 0
+            var workTotal = 0
+            var alreadyIndexedAtStart = 0
+            for entry in entriesBySource.values {
+                indexed += entry.progress.indexed
+                total += entry.progress.total
+                workProcessed += entry.progress.workProcessed
+                workTotal += entry.progress.workTotal
+                alreadyIndexedAtStart += entry.progress.alreadyIndexed
+            }
+            next = UnifiedSessionIndexer.SearchIndexingProgress(
+                indexed: min(indexed, total),
+                total: total,
+                workProcessed: min(workProcessed, workTotal),
+                workTotal: workTotal,
+                alreadyIndexedAtStart: alreadyIndexedAtStart,
+                activeSources: activeCount
+            )
+        }
+
+        if next != progress {
+            progress = next
+            if publishesAppStatus {
+                Self.sharedAppProgress = next
+                NotificationCenter.default.post(name: Self.progressDidChangeNotification, object: self)
+            }
+        }
+        updateFooterVisibility(for: next)
+    }
+
+    private func updateFooterVisibility(for next: UnifiedSessionIndexer.SearchIndexingProgress) {
+        guard next.isIndexing else {
+            footerGraceTask?.cancel()
+            footerGraceTask = nil
+            if showInFooter { showInFooter = false }
+            return
+        }
+        if next.isBulkOrInitial || footerGraceNanoseconds == 0 {
+            footerGraceTask?.cancel()
+            footerGraceTask = nil
+            if !showInFooter { showInFooter = true }
+            return
+        }
+        guard !showInFooter, footerGraceTask == nil else { return }
+        let delay = footerGraceNanoseconds
+        footerGraceTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: delay)
+            guard !Task.isCancelled, let self else { return }
+            self.footerGraceTask = nil
+            if self.progress.isIndexing && !self.showInFooter {
+                self.showInFooter = true
+            }
+        }
+    }
+
+    deinit {
+        footerGraceTask?.cancel()
+    }
+}

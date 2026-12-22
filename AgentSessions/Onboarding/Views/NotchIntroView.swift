@@ -115,7 +115,7 @@ private struct NotchIntroPicture: View {
 
     private var menuBar: some View {
         HStack {
-            Text(verbatim: "Agent Sessions   File   Edit   View")
+            Text(verbatim: "SessionRecall   File   Edit   View")
             Spacer()
             Text(verbatim: "Mon 9:41 AM")
         }

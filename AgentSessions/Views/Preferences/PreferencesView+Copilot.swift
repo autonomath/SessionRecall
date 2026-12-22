@@ -126,7 +126,7 @@ extension PreferencesView {
                                     copilotSessionsPathDebounce = work
                                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
                                 }
-                                .help("Override where Agent Sessions scans for Copilot session-state JSONL files")
+                                .help("Override where SessionRecall scans for Copilot session-state JSONL files")
                             Button("Choose…", action: pickCopilotSessionsFolder)
                                 .buttonStyle(.borderedProminent)
                                 .help("Pick a folder to scan for Copilot sessions")

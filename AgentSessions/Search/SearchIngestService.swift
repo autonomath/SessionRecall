@@ -124,6 +124,22 @@ actor SearchIngestService {
         }
     }
 
+    /// Incremental snapshot emitted during an active ingest pass when at least one
+    /// file actually needs indexing work. Steady-state passes with zero files to ingest
+    /// emit no snapshots.
+    struct LiveProgress: Equatable, Sendable {
+        /// Files already indexed before this pass plus files ingested so far.
+        let indexed: Int
+        /// Total files accounted for in this pass (`alreadyIndexed + workTotal`).
+        let total: Int
+        /// Planned work items completed so far (ingested, failed, or stale).
+        let workProcessed: Int
+        /// Files that needed indexing work at the start of this pass.
+        let workTotal: Int
+        /// Files already current (or deferred with an existing row) before this pass began.
+        let alreadyIndexed: Int
+    }
+
     /// Cheap per-source aggregate of an incoming `[FileRef]` list, used to detect
     /// "nothing changed since the last completed pass" without touching SQLite.
     /// Not a substitute for the real per-file mtime/size skip-gate below — just a
@@ -300,7 +316,8 @@ actor SearchIngestService {
                 toolIOOldBytesCap: Int64 = FeatureFlags.toolIOIndexOldBytesCap,
                 quietSeconds: TimeInterval = 120,
                 reingestCooldownOverride: TimeInterval? = nil,
-                livePathAuthority: LivePathAuthority = .notApplicable) async throws -> Progress {
+                livePathAuthority: LivePathAuthority = .notApplicable,
+                onProgress: (@Sendable (LiveProgress) -> Void)? = nil) async throws -> Progress {
         let sourceRaw = source.rawValue
         let descriptor = source.descriptor
         // A thrown or cancelled pass leaves this obligation in place. Only the
@@ -464,30 +481,13 @@ actor SearchIngestService {
         let largeFileBytes = FeatureFlags.searchIngestStreamingMinBytes
         let orderedFiles = files.filter { $0.size < largeFileBytes } + files.filter { $0.size >= largeFileBytes }
 
-        for (idx, file) in orderedFiles.enumerated() {
-            try Task.checkCancellation()
+        enum FileGateDecision {
+            case alreadyReady
+            case deferred(notBefore: Date)
+            case needsIngest
+        }
 
-            // Directory-artifact freshness gate, before the skip/quiet/cooldown gates
-            // below: those gates compare the anchor's own mtime/size and would report a
-            // superseded anchor as current. Resolve the live revision and require the
-            // anchor (selected path + manifest revision) to still match. A stale anchor
-            // is a distinct nonfatal outcome: zero writes, and it poisons the clean
-            // aggregate (via `hadIngestFailure`) so the refreshed anchor retries.
-            if file.manifestRevision != nil {
-                guard let resolveArtifact = descriptor.artifactRevision,
-                      let current = resolveArtifact(URL(fileURLWithPath: file.path)),
-                      Self.artifactAnchorMatches(file: file, revision: current) else {
-                    staleAnchorPaths.append(file.path)
-                    skipped += 1
-                    hadIngestFailure = true
-                    markRetryRequired()
-                    if idx < files.count - 1 {
-                        try? await Task.sleep(nanoseconds: yieldNanoseconds)
-                    }
-                    continue
-                }
-            }
-
+        func classifyFile(_ file: FileRef) -> FileGateDecision {
             let pathIsCurrent = indexedByPath[file.path].map { $0.mtime == file.mtime && $0.size == file.size } ?? false
             let identityIsCurrent = file.sessionID.flatMap { id in
                 file.contentRevision.map {
@@ -522,10 +522,7 @@ actor SearchIngestService {
                     }
                 } ?? toolIOReadyPaths.contains(file.path)
                 if !toolIOEnabled || toolIOIsReady || outsideToolIOWindow {
-                    // No pause after a file that needed nothing: at 40 ms each, a pass over
-                    // 5,000 unchanged files slept for minutes before reaching a changed one.
-                    skipped += 1
-                    continue
+                    return .alreadyReady
                 }
             }
 
@@ -563,12 +560,9 @@ actor SearchIngestService {
                 // gets", not exempt from the gate via a spuriously-negative age.
                 let age = max(0, nowTS - file.activityTimestamp)
                 if age < quietSeconds {
-                    hadIngestFailure = true
-                    markRetryRequired(notBefore: Date(
+                    return .deferred(notBefore: Date(
                         timeIntervalSince1970: file.activityTimestamp + quietSeconds
                     ))
-                    skipped += 1
-                    continue
                 }
 
                 // Size-aware re-ingest cooldown: a file that has already cleared the
@@ -584,13 +578,88 @@ actor SearchIngestService {
                 let lastTS = file.sessionID.flatMap { updatedAtBySessionID[$0] }
                     ?? updatedAtByPath[file.path]
                 if cooldown > 0, let lastTS, nowTS - Double(lastTS) < cooldown {
-                    hadIngestFailure = true
-                    markRetryRequired(notBefore: Date(
+                    return .deferred(notBefore: Date(
                         timeIntervalSince1970: Double(lastTS) + cooldown
                     ))
+                }
+            }
+            return .needsIngest
+        }
+
+        let decisions = orderedFiles.map(classifyFile)
+        var alreadyIndexedCount = 0
+        var workTotal = 0
+        if onProgress != nil {
+            for decision in decisions {
+                switch decision {
+                case .needsIngest:
+                    workTotal += 1
+                case .alreadyReady, .deferred:
+                    alreadyIndexedCount += 1
+                }
+            }
+        }
+        var workCompleted = 0
+        let progressClock = ContinuousClock()
+        var lastProgressEmitAt = progressClock.now
+        func emitProgress(force: Bool) {
+            guard let onProgress, workTotal > 0 else { return }
+            let now = progressClock.now
+            if !force, now - lastProgressEmitAt < .milliseconds(250) { return }
+            lastProgressEmitAt = now
+            let clampedIndexed = min(alreadyIndexedCount + processed, alreadyIndexedCount + workTotal)
+            onProgress(LiveProgress(
+                indexed: clampedIndexed,
+                total: alreadyIndexedCount + workTotal,
+                workProcessed: min(workCompleted, workTotal),
+                workTotal: workTotal,
+                alreadyIndexed: alreadyIndexedCount
+            ))
+        }
+        emitProgress(force: true)
+
+        for (idx, file) in orderedFiles.enumerated() {
+            try Task.checkCancellation()
+            let decision = decisions[idx]
+
+            // Directory-artifact freshness gate, before the skip/quiet/cooldown gates
+            // below: those gates compare the anchor's own mtime/size and would report a
+            // superseded anchor as current. Resolve the live revision and require the
+            // anchor (selected path + manifest revision) to still match. A stale anchor
+            // is a distinct nonfatal outcome: zero writes, and it poisons the clean
+            // aggregate (via `hadIngestFailure`) so the refreshed anchor retries.
+            if file.manifestRevision != nil {
+                guard let resolveArtifact = descriptor.artifactRevision,
+                      let current = resolveArtifact(URL(fileURLWithPath: file.path)),
+                      Self.artifactAnchorMatches(file: file, revision: current) else {
+                    staleAnchorPaths.append(file.path)
                     skipped += 1
+                    hadIngestFailure = true
+                    markRetryRequired()
+                    if case .needsIngest = decision {
+                        workCompleted += 1
+                        emitProgress(force: workCompleted == 1 || workCompleted >= workTotal)
+                    }
+                    if idx < files.count - 1 {
+                        try? await Task.sleep(nanoseconds: yieldNanoseconds)
+                    }
                     continue
                 }
+            }
+
+            switch decision {
+            case .alreadyReady:
+                // No pause after a file that needed nothing: at 40 ms each, a pass over
+                // 5,000 unchanged files slept for minutes before reaching a changed one.
+                skipped += 1
+                continue
+            case .deferred(let notBefore):
+                hadIngestFailure = true
+                markRetryRequired(notBefore: notBefore)
+                skipped += 1
+                continue
+            case .needsIngest:
+                break
             }
 
             let didIngest = await ingestFile(file, source: source, sourceRaw: sourceRaw,
@@ -611,6 +680,8 @@ actor SearchIngestService {
                 hadIngestFailure = true
                 markRetryRequired()
             }
+            workCompleted += 1
+            emitProgress(force: workCompleted == 1 || workCompleted >= workTotal)
 
             if idx < files.count - 1 {
                 try Task.checkCancellation()

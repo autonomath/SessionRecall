@@ -2994,19 +2994,19 @@
         }
       }
     },
-    "Agent Sessions could not find saved Codex credentials.": {
+    "SessionRecall could not find saved Codex credentials.": {
       "comment": "Codex quota fetch warning detail: no saved Codex sign-in was found.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Agent Sessions could not find saved Codex credentials."
+            "value": "SessionRecall could not find saved Codex credentials."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Agent Sessions 找不到已保存的 Codex 凭据。"
+            "value": "SessionRecall 找不到已保存的 Codex 凭据。"
           }
         }
       }
@@ -4202,19 +4202,19 @@
         }
       }
     },
-    "Check your internet connection and VPN or proxy, then choose Retry. Agent Sessions also retries automatically within one minute while usage tracking is visible.": {
+    "Check your internet connection and VPN or proxy, then choose Retry. SessionRecall also retries automatically within one minute while usage tracking is visible.": {
       "comment": "Codex quota fetch recovery step for network and HTTP failures.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check your internet connection and VPN or proxy, then choose Retry. Agent Sessions also retries automatically within one minute while usage tracking is visible."
+            "value": "Check your internet connection and VPN or proxy, then choose Retry. SessionRecall also retries automatically within one minute while usage tracking is visible."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请检查网络连接以及 VPN 或代理，然后选择“重试”。用量跟踪可见时，Agent Sessions 也会在一分钟内自动重试。"
+            "value": "请检查网络连接以及 VPN 或代理，然后选择“重试”。用量跟踪可见时，SessionRecall 也会在一分钟内自动重试。"
           }
         }
       }
@@ -4236,36 +4236,36 @@
         }
       }
     },
-    "Codex returned usage data Agent Sessions could not read.": {
+    "Codex returned usage data SessionRecall could not read.": {
       "comment": "Codex quota fetch warning detail: the usage response had an unknown format.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex returned usage data Agent Sessions could not read."
+            "value": "Codex returned usage data SessionRecall could not read."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex 返回的用量数据无法被 Agent Sessions 读取。"
+            "value": "Codex 返回的用量数据无法被 SessionRecall 读取。"
           }
         }
       }
     },
-    "Codex temporarily limited usage checks. Agent Sessions will retry after the server's waiting period.": {
+    "Codex temporarily limited usage checks. SessionRecall will retry after the server's waiting period.": {
       "comment": "Codex quota fetch warning detail: the server rate-limited usage requests (HTTP 429).",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex temporarily limited usage checks. Agent Sessions will retry after the server's waiting period."
+            "value": "Codex temporarily limited usage checks. SessionRecall will retry after the server's waiting period."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex 暂时限制了用量检查。Agent Sessions 会在服务器的等待时间结束后重试。"
+            "value": "Codex 暂时限制了用量检查。SessionRecall 会在服务器的等待时间结束后重试。"
           }
         }
       }
@@ -4406,19 +4406,19 @@
         }
       }
     },
-    "Update Agent Sessions, then choose Retry. If this continues, report the problem with the app version.": {
+    "Update SessionRecall, then choose Retry. If this continues, report the problem with the app version.": {
       "comment": "Codex quota fetch recovery step when the usage response format is unreadable.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Update Agent Sessions, then choose Retry. If this continues, report the problem with the app version."
+            "value": "Update SessionRecall, then choose Retry. If this continues, report the problem with the app version."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请更新 Agent Sessions，然后选择“重试”。如果问题仍然存在，请报告问题并附上应用版本。"
+            "value": "请更新 SessionRecall，然后选择“重试”。如果问题仍然存在，请报告问题并附上应用版本。"
           }
         }
       }
@@ -7732,19 +7732,19 @@
         }
       }
     },
-    "About Agent Sessions": {
+    "About SessionRecall": {
       "comment": "App menu item that opens the About tab.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "About Agent Sessions"
+            "value": "About SessionRecall"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "关于 Agent Sessions"
+            "value": "关于 SessionRecall"
           }
         }
       }
@@ -7911,34 +7911,34 @@
         }
       }
     },
-    "After a saved session stops changing upstream for this long, Agent Sessions stops syncing the local copy. If it changes later, syncing resumes.": {
+    "After a saved session stops changing upstream for this long, SessionRecall stops syncing the local copy. If it changes later, syncing resumes.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "After a saved session stops changing upstream for this long, Agent Sessions stops syncing the local copy. If it changes later, syncing resumes."
+            "value": "After a saved session stops changing upstream for this long, SessionRecall stops syncing the local copy. If it changes later, syncing resumes."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已保存的会话在上游停止变化达到此时长后，Agent Sessions 将停止同步其本地副本。如果之后再次发生变化，同步将恢复。"
+            "value": "已保存的会话在上游停止变化达到此时长后，SessionRecall 将停止同步其本地副本。如果之后再次发生变化，同步将恢复。"
           }
         }
       }
     },
-    "After each status probe, only Codex probe sessions are deleted once safety checks verify they were created by Agent Sessions.": {
+    "After each status probe, only Codex probe sessions are deleted once safety checks verify they were created by SessionRecall.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "After each status probe, only Codex probe sessions are deleted once safety checks verify they were created by Agent Sessions."
+            "value": "After each status probe, only Codex probe sessions are deleted once safety checks verify they were created by SessionRecall."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "每次状态探测后，只有经安全检查确认由 Agent Sessions 创建的 Codex 探测会话才会被删除。"
+            "value": "每次状态探测后，只有经安全检查确认由 SessionRecall 创建的 Codex 探测会话才会被删除。"
           }
         }
       }
@@ -8023,19 +8023,19 @@
         }
       }
     },
-    "Agent Sessions": {
+    "SessionRecall": {
       "comment": "Product name shown in app-owned UI; keep the product name unchanged.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Agent Sessions"
+            "value": "SessionRecall"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Agent Sessions"
+            "value": "SessionRecall"
           }
         }
       }
@@ -8056,18 +8056,18 @@
         }
       }
     },
-    "Agent Sessions can combine multiple local agent histories.": {
+    "SessionRecall can combine multiple local agent histories.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Agent Sessions can combine multiple local agent histories."
+            "value": "SessionRecall can combine multiple local agent histories."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Agent Sessions 可以整合多个本地智能体的历史记录。"
+            "value": "SessionRecall 可以整合多个本地智能体的历史记录。"
           }
         }
       }
@@ -8105,34 +8105,34 @@
         }
       }
     },
-    "Agent Sessions is otherwise read-only. Enabling this lets it modify Claude Desktop's session metadata to un-archive a session. Best done while Claude Desktop is quit, since Claude may overwrite the change. Your transcripts are never altered.": {
+    "SessionRecall is otherwise read-only. Enabling this lets it modify Claude Desktop's session metadata to un-archive a session. Best done while Claude Desktop is quit, since Claude may overwrite the change. Your transcripts are never altered.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Agent Sessions is otherwise read-only. Enabling this lets it modify Claude Desktop's session metadata to un-archive a session. Best done while Claude Desktop is quit, since Claude may overwrite the change. Your transcripts are never altered."
+            "value": "SessionRecall is otherwise read-only. Enabling this lets it modify Claude Desktop's session metadata to un-archive a session. Best done while Claude Desktop is quit, since Claude may overwrite the change. Your transcripts are never altered."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "除此功能外，Agent Sessions 只执行读取操作。启用此功能后，它可以修改 Claude Desktop 的会话元数据，以取消归档会话。最好在 Claude Desktop 已退出时操作，因为 Claude 可能会覆盖此更改。你的对话记录绝不会被修改。"
+            "value": "除此功能外，SessionRecall 只执行读取操作。启用此功能后，它可以修改 Claude Desktop 的会话元数据，以取消归档会话。最好在 Claude Desktop 已退出时操作，因为 Claude 可能会覆盖此更改。你的对话记录绝不会被修改。"
           }
         }
       }
     },
-    "Agent Sessions will only import files that match Droid’s stream-json schema to avoid false positives.": {
+    "SessionRecall will only import files that match Droid’s stream-json schema to avoid false positives.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Agent Sessions will only import files that match Droid’s stream-json schema to avoid false positives."
+            "value": "SessionRecall will only import files that match Droid’s stream-json schema to avoid false positives."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Agent Sessions 只会导入符合 Droid stream-json 架构的文件，以免误判。"
+            "value": "SessionRecall 只会导入符合 Droid stream-json 架构的文件，以免误判。"
           }
         }
       }
@@ -15163,19 +15163,19 @@
         }
       }
     },
-    "Hide Agent Sessions": {
+    "Hide SessionRecall": {
       "comment": "Menu command that hides the main app window.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hide Agent Sessions"
+            "value": "Hide SessionRecall"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "隐藏 Agent Sessions"
+            "value": "隐藏 SessionRecall"
           }
         }
       }
@@ -18460,18 +18460,18 @@
         }
       }
     },
-    "Off by default. Agent Sessions only writes to Claude's files when this is enabled.": {
+    "Off by default. SessionRecall only writes to Claude's files when this is enabled.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Off by default. Agent Sessions only writes to Claude's files when this is enabled."
+            "value": "Off by default. SessionRecall only writes to Claude's files when this is enabled."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "默认关闭。只有启用后，Agent Sessions 才会写入 Claude 的文件。"
+            "value": "默认关闭。只有启用后，SessionRecall 才会写入 Claude 的文件。"
           }
         }
       }
@@ -18638,36 +18638,36 @@
         }
       }
     },
-    "Open Agent Sessions": {
+    "Open SessionRecall": {
       "comment": "Menu command that opens the main app window.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Agent Sessions"
+            "value": "Open SessionRecall"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打开 Agent Sessions"
+            "value": "打开 SessionRecall"
           }
         }
       }
     },
-    "Open Agent Sessions to see how to fix it.": {
+    "Open SessionRecall to see how to fix it.": {
       "comment": "Body of an authentication problem notification.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Agent Sessions to see how to fix it."
+            "value": "Open SessionRecall to see how to fix it."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打开 Agent Sessions 查看解决方法。"
+            "value": "打开 SessionRecall 查看解决方法。"
           }
         }
       }
@@ -19273,50 +19273,50 @@
         }
       }
     },
-    "Override where Agent Sessions scans for Copilot session-state JSONL files": {
+    "Override where SessionRecall scans for Copilot session-state JSONL files": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Override where Agent Sessions scans for Copilot session-state JSONL files"
+            "value": "Override where SessionRecall scans for Copilot session-state JSONL files"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "覆盖 Agent Sessions 扫描 Copilot 会话状态 JSONL 文件的位置"
+            "value": "覆盖 SessionRecall 扫描 Copilot 会话状态 JSONL 文件的位置"
           }
         }
       }
     },
-    "Override where Agent Sessions scans for Droid interactive session JSONL files": {
+    "Override where SessionRecall scans for Droid interactive session JSONL files": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Override where Agent Sessions scans for Droid interactive session JSONL files"
+            "value": "Override where SessionRecall scans for Droid interactive session JSONL files"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "覆盖 Agent Sessions 扫描 Droid 交互式会话 JSONL 文件的位置"
+            "value": "覆盖 SessionRecall 扫描 Droid 交互式会话 JSONL 文件的位置"
           }
         }
       }
     },
-    "Override where Agent Sessions scans for OpenClaw and clawdbot transcripts": {
+    "Override where SessionRecall scans for OpenClaw and clawdbot transcripts": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Override where Agent Sessions scans for OpenClaw and clawdbot transcripts"
+            "value": "Override where SessionRecall scans for OpenClaw and clawdbot transcripts"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "覆盖 Agent Sessions 扫描 OpenClaw 和 clawdbot 对话记录的位置"
+            "value": "覆盖 SessionRecall 扫描 OpenClaw 和 clawdbot 对话记录的位置"
           }
         }
       }
@@ -19353,18 +19353,18 @@
         }
       }
     },
-    "Paste your claude.ai session cookie so Agent Sessions can read subscription usage without the CLI. Sign-in stays in your browser — the app only stores the token you paste, in your Keychain.": {
+    "Paste your claude.ai session cookie so SessionRecall can read subscription usage without the CLI. Sign-in stays in your browser — the app only stores the token you paste, in your Keychain.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paste your claude.ai session cookie so Agent Sessions can read subscription usage without the CLI. Sign-in stays in your browser — the app only stores the token you paste, in your Keychain."
+            "value": "Paste your claude.ai session cookie so SessionRecall can read subscription usage without the CLI. Sign-in stays in your browser — the app only stores the token you paste, in your Keychain."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "粘贴 claude.ai 会话 Cookie，让 Agent Sessions 无需 CLI 即可读取订阅用量。登录仍在浏览器中进行，App 只会将你粘贴的令牌存入“钥匙串”。"
+            "value": "粘贴 claude.ai 会话 Cookie，让 SessionRecall 无需 CLI 即可读取订阅用量。登录仍在浏览器中进行，App 只会将你粘贴的令牌存入“钥匙串”。"
           }
         }
       }
@@ -19951,18 +19951,18 @@
         }
       }
     },
-    "Probe sessions are short /usage checks created by Agent Sessions in a dedicated Claude project. This cleanup only removes that probe project after validation, and never touches your normal Claude sessions.": {
+    "Probe sessions are short /usage checks created by SessionRecall in a dedicated Claude project. This cleanup only removes that probe project after validation, and never touches your normal Claude sessions.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Probe sessions are short /usage checks created by Agent Sessions in a dedicated Claude project. This cleanup only removes that probe project after validation, and never touches your normal Claude sessions."
+            "value": "Probe sessions are short /usage checks created by SessionRecall in a dedicated Claude project. This cleanup only removes that probe project after validation, and never touches your normal Claude sessions."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "探测会话是 Agent Sessions 在专用 Claude 项目中创建的短时 /usage 检查。此清理操作只会在验证后移除该探测项目，绝不会影响你的普通 Claude 会话。"
+            "value": "探测会话是 SessionRecall 在专用 Claude 项目中创建的短时 /usage 检查。此清理操作只会在验证后移除该探测项目，绝不会影响你的普通 Claude 会话。"
           }
         }
       }
@@ -21311,18 +21311,18 @@
         }
       }
     },
-    "Removes Agent Sessions from the Dock while the Quota Meter in the notch, or a pinned Quota Meter on the desktop, keeps the app reachable. Hiding the Dock icon without either moves the Quota Meter to the notch.": {
+    "Removes SessionRecall from the Dock while the Quota Meter in the notch, or a pinned Quota Meter on the desktop, keeps the app reachable. Hiding the Dock icon without either moves the Quota Meter to the notch.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Removes Agent Sessions from the Dock while the Quota Meter in the notch, or a pinned Quota Meter on the desktop, keeps the app reachable. Hiding the Dock icon without either moves the Quota Meter to the notch."
+            "value": "Removes SessionRecall from the Dock while the Quota Meter in the notch, or a pinned Quota Meter on the desktop, keeps the app reachable. Hiding the Dock icon without either moves the Quota Meter to the notch."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "当可通过刘海中的额度监视器或固定在桌面上的额度监视器访问 Agent Sessions 时，从程序坞中隐藏它。如果两者都不可用，隐藏程序坞图标会将额度监视器移至刘海。"
+            "value": "当可通过刘海中的额度监视器或固定在桌面上的额度监视器访问 SessionRecall 时，从程序坞中隐藏它。如果两者都不可用，隐藏程序坞图标会将额度监视器移至刘海。"
           }
         }
       }
@@ -24970,18 +24970,18 @@
         }
       }
     },
-    "Sign in at claude.ai, then enable Web API mode — or install the Claude CLI so Agent Sessions can read usage directly.": {
+    "Sign in at claude.ai, then enable Web API mode — or install the Claude CLI so SessionRecall can read usage directly.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sign in at claude.ai, then enable Web API mode — or install the Claude CLI so Agent Sessions can read usage directly."
+            "value": "Sign in at claude.ai, then enable Web API mode — or install the Claude CLI so SessionRecall can read usage directly."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "登录 claude.ai 后启用 Web API 模式，或安装 Claude CLI，让 Agent Sessions 直接读取用量。"
+            "value": "登录 claude.ai 后启用 Web API 模式，或安装 Claude CLI，让 SessionRecall 直接读取用量。"
           }
         }
       }
@@ -26086,18 +26086,18 @@
         }
       }
     },
-    "The provider asked Agent Sessions to pause usage requests. Tracking will retry automatically; hiding affects only Quota Meter.": {
+    "The provider asked SessionRecall to pause usage requests. Tracking will retry automatically; hiding affects only Quota Meter.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The provider asked Agent Sessions to pause usage requests. Tracking will retry automatically; hiding affects only Quota Meter."
+            "value": "The provider asked SessionRecall to pause usage requests. Tracking will retry automatically; hiding affects only Quota Meter."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "提供商要求 Agent Sessions 暂停用量请求。跟踪功能会自动重试；隐藏仅影响额度监视器。"
+            "value": "提供商要求 SessionRecall 暂停用量请求。跟踪功能会自动重试；隐藏仅影响额度监视器。"
           }
         }
       }
@@ -26944,18 +26944,18 @@
         }
       }
     },
-    "Turn it on from Settings > Advanced. Agent Sessions keeps the menu bar item enabled so the app remains reachable.": {
+    "Turn it on from Settings > Advanced. SessionRecall keeps the menu bar item enabled so the app remains reachable.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Turn it on from Settings > Advanced. Agent Sessions keeps the menu bar item enabled so the app remains reachable."
+            "value": "Turn it on from Settings > Advanced. SessionRecall keeps the menu bar item enabled so the app remains reachable."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "可在“设置”>“高级”中启用。Agent Sessions 会保留菜单栏项目，以便你仍能打开 App。"
+            "value": "可在“设置”>“高级”中启用。SessionRecall 会保留菜单栏项目，以便你仍能打开 App。"
           }
         }
       }
@@ -28635,18 +28635,18 @@
         }
       }
     },
-    "When enabled, saving a session also archives its source files into Agent Sessions storage so it cannot disappear when the upstream CLI prunes history.": {
+    "When enabled, saving a session also archives its source files into SessionRecall storage so it cannot disappear when the upstream CLI prunes history.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When enabled, saving a session also archives its source files into Agent Sessions storage so it cannot disappear when the upstream CLI prunes history."
+            "value": "When enabled, saving a session also archives its source files into SessionRecall storage so it cannot disappear when the upstream CLI prunes history."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "启用后，保存会话时还会将其源文件归档到 Agent Sessions 存储中，防止上游 CLI 清理历史记录时导致会话消失。"
+            "value": "启用后，保存会话时还会将其源文件归档到 SessionRecall 存储中，防止上游 CLI 清理历史记录时导致会话消失。"
           }
         }
       }
@@ -29110,18 +29110,18 @@
         }
       }
     },
-    "github.com/jazzyalex/agent-sessions": {
+    "github.com/autonomath/SessionRecall": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "github.com/jazzyalex/agent-sessions"
+            "value": "github.com/autonomath/SessionRecall"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "github.com/jazzyalex/agent-sessions"
+            "value": "github.com/autonomath/SessionRecall"
           }
         }
       }
@@ -29143,18 +29143,18 @@
         }
       }
     },
-    "jazzyalex.github.io/agent-sessions": {
+    "autonomath.github.io/SessionRecall": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "jazzyalex.github.io/agent-sessions"
+            "value": "autonomath.github.io/SessionRecall"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "jazzyalex.github.io/agent-sessions"
+            "value": "autonomath.github.io/SessionRecall"
           }
         }
       }
@@ -30950,7 +30950,7 @@
         }
       }
     },
-    "Agent Sessions detected %lld new crash reports from a prior run. You can email the report directly or export it and open a GitHub issue: https://github.com/autonomath/SessionRecall/issues/new": {
+    "SessionRecall detected %lld new crash reports from a prior run. You can email the report directly or export it and open a GitHub issue: https://github.com/autonomath/SessionRecall/issues/new": {
       "comment": "Crash recovery explanation. The count needs plural variants; the product name and URL remain verbatim.",
       "localizations": {
         "en": {
@@ -30959,13 +30959,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Agent Sessions detected %lld new crash report from a prior run. You can email the report directly or export it and open a GitHub issue: https://github.com/autonomath/SessionRecall/issues/new"
+                  "value": "SessionRecall detected %lld new crash report from a prior run. You can email the report directly or export it and open a GitHub issue: https://github.com/autonomath/SessionRecall/issues/new"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Agent Sessions detected %lld new crash reports from a prior run. You can email the report directly or export it and open a GitHub issue: https://github.com/autonomath/SessionRecall/issues/new"
+                  "value": "SessionRecall detected %lld new crash reports from a prior run. You can email the report directly or export it and open a GitHub issue: https://github.com/autonomath/SessionRecall/issues/new"
                 }
               }
             }
@@ -30977,13 +30977,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Agent Sessions 检测到上次运行产生的%lld份新崩溃报告。你可以直接通过电子邮件发送报告，也可以将其导出并创建 GitHub Issue：https://github.com/autonomath/SessionRecall/issues/new"
+                  "value": "SessionRecall 检测到上次运行产生的%lld份新崩溃报告。你可以直接通过电子邮件发送报告，也可以将其导出并创建 GitHub Issue：https://github.com/autonomath/SessionRecall/issues/new"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Agent Sessions 检测到上次运行产生的%lld份新崩溃报告。你可以直接通过电子邮件发送报告，也可以将其导出并创建 GitHub Issue：https://github.com/autonomath/SessionRecall/issues/new"
+                  "value": "SessionRecall 检测到上次运行产生的%lld份新崩溃报告。你可以直接通过电子邮件发送报告，也可以将其导出并创建 GitHub Issue：https://github.com/autonomath/SessionRecall/issues/new"
                 }
               }
             }
@@ -32759,6 +32759,278 @@
           "stringUnit": {
             "state": "translated",
             "value": "拖动列标题可重新排序，拖动分隔线可调整宽度，右键点击列标题可显示或隐藏列。"
+          }
+        }
+      }
+    },
+    "%lld of %lld": {
+      "comment": "Banner progress count while indexing sessions for search without a percentage.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld of %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld / %2$lld"
+          }
+        }
+      }
+    },
+    "%lld of %lld (%lld%%)": {
+      "comment": "Banner progress count while indexing sessions for search.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld of %lld (%lld%%)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld / %2$lld（%3$lld%%）"
+          }
+        }
+      }
+    },
+    "%lld still indexing": {
+      "comment": "Footer: sessions currently being added to the search index.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld still indexing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个仍在索引"
+          }
+        }
+      }
+    },
+    "Full-text search indexes in the background while you browse.": {
+      "comment": "First-run setup: explains that full-text search indexing runs in the background after initial setup.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full-text search indexes in the background while you browse."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浏览期间会在后台建立全文搜索索引。"
+          }
+        }
+      }
+    },
+    "Hide banner (indexing continues in the footer)": {
+      "comment": "Tooltip for dismissing the search indexing progress banner.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide banner (indexing continues in the footer)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏横幅（底部仍会继续显示索引进度）"
+          }
+        }
+      }
+    },
+    "Hide indexing banner": {
+      "comment": "Accessibility label for dismissing the search indexing progress banner.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide indexing banner"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏索引横幅"
+          }
+        }
+      }
+    },
+    "Indexing (%lld left)": {
+      "comment": "Search scope bar: sessions currently being indexed in the background. Opens Settings, Search.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexing (%lld left)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在索引（剩余 %lld 个）"
+          }
+        }
+      }
+    },
+    "Indexing for search…": {
+      "comment": "Banner title while building the full-text search index in the background.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexing for search…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在建立搜索索引…"
+          }
+        }
+      }
+    },
+    "Indexing in the background (%lld of %lld, %lld%%)…": {
+      "comment": "Settings, Search: status line while sessions are being indexed in the background.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexing in the background (%lld of %lld, %lld%%)…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在后台建立索引（%1$lld / %2$lld，%3$lld%%）…"
+          }
+        }
+      }
+    },
+    "Indexing in the background…": {
+      "comment": "Settings, Search: status line while sessions are being indexed in the background without counts.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexing in the background…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在后台建立索引…"
+          }
+        }
+      }
+    },
+    "Indexing search %lld/%lld (%lld%%)…": {
+      "comment": "Footer progress while indexing sessions for full-text search.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexing search %lld/%lld (%lld%%)…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在建立搜索索引 %1$lld/%2$lld（%3$lld%%）…"
+          }
+        }
+      }
+    },
+    "Indexing search %lld/%lld…": {
+      "comment": "Footer progress while indexing sessions for full-text search without a percentage.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexing search %lld/%lld…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在建立搜索索引 %1$lld/%2$lld…"
+          }
+        }
+      }
+    },
+    "Indexing sessions for search…": {
+      "comment": "Footer status while indexing sessions for full-text search.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexing sessions for search…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在为搜索索引会话…"
+          }
+        }
+      }
+    },
+    "Scanning sessions…": {
+      "comment": "First-run setup: shown while discovering sessions on disk.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanning sessions…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在扫描会话…"
+          }
+        }
+      }
+    },
+    "SessionRecall is indexing these sessions in the background. Search finds them only by their first part until finished. Open Settings to see index coverage.": {
+      "comment": "Tooltip for the active indexing count in the search scope bar.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SessionRecall is indexing these sessions in the background. Search finds them only by their first part until finished. Open Settings to see index coverage."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SessionRecall 正在后台索引这些会话。完成前只能按开头部分被搜索到。打开设置可查看索引覆盖情况。"
+          }
+        }
+      }
+    },
+    "You can browse now. Search results become complete as indexing finishes.": {
+      "comment": "Banner explanation while building the full-text search index in the background.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can browse now. Search results become complete as indexing finishes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你现在就可以浏览。随着索引完成，搜索结果会逐步完整。"
           }
         }
       }

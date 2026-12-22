@@ -1550,7 +1550,7 @@ struct AgentCockpitHUDView: View {
                 .font(.system(size: 11, weight: .medium))
         }
         .buttonStyle(HUDIconButtonStyle(isOn: false, tint: nil))
-        .help("Open Agent Sessions")
+        .help("Open SessionRecall")
     }
 
     private var cockpitSettingsButton: some View {
@@ -6255,7 +6255,7 @@ private struct HUDLimitsRateLimitedCell: View {
         }
         .help(source == .claude
               ? "Claude rejected usage requests. Your subscription may be inactive, or Claude may be temporarily rate limiting requests. Tracking will retry automatically; hiding affects only Quota Meter."
-              : "The provider asked Agent Sessions to pause usage requests. Tracking will retry automatically; hiding affects only Quota Meter.")
+              : "The provider asked SessionRecall to pause usage requests. Tracking will retry automatically; hiding affects only Quota Meter.")
     }
 }
 

@@ -17,7 +17,7 @@ struct WhatsNewPanelView: View {
 
     private var items: [WhatsNewItem] {
         var result = WhatsNewCatalog.assemble(for: majorMinor)
-        if coordinator.isFeedbackAskDue() {
+        if !AppRuntime.isSessionRecall && coordinator.isFeedbackAskDue() {
             // Feedback wins the CTA slot: drop any support row and append the ask.
             result.removeAll { $0.kind == .support }
             result.append(
