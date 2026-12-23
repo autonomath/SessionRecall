@@ -623,6 +623,11 @@ struct UnifiedSessionsView: View {
 	/// Footer usage meters on/off. @AppStorage rather than a raw UserDefaults read so
 	/// flipping the toggle in Preferences applies to an open window immediately.
 	@AppStorage(PreferencesKey.Unified.showFooterUsage) private var showFooterUsage: Bool = true
+	@AppStorage(PreferencesKey.OpenAction.behavior) private var sessionOpenBehaviorRaw: String = SessionOpenBehavior.openOrResume.rawValue
+	@AppStorage(PreferencesKey.OpenAction.codexTarget) private var sessionOpenCodexTargetRaw: String = CodexOpenTarget.automatic.rawValue
+	@AppStorage(PreferencesKey.OpenAction.claudeTarget) private var sessionOpenClaudeTargetRaw: String = ClaudeOpenTarget.automatic.rawValue
+	@AppStorage(PreferencesKey.OpenAction.cursorTarget) private var sessionOpenCursorTargetRaw: String = CursorOpenTarget.automatic.rawValue
+	@AppStorage(PreferencesKey.OpenAction.openCodeTarget) private var sessionOpenOpenCodeTargetRaw: String = OpenCodeOpenTarget.terminal.rawValue
 	// Only Codex and Claude keep a named @AppStorage mirror, because the footer usage
 	// meters are Codex/Claude-specific and read them by name. Every other per-agent
 	// enablement question in this view goes through `unified.isAgentEnabled(_:)` (whose
@@ -787,6 +792,8 @@ struct UnifiedSessionsView: View {
 			                    refreshSelectionSourceFromCachedRows()
                                 tryHandlePendingCockpitNavigationIfNeeded()
 		                    searchCoordinator.setAppActive(NSApp.isActive)
+                                InstalledAgentAppsCache.shared.refreshIfStale()
+                                T3CodeSessionLookup.shared.refreshIfNeeded()
 			                }
 			                .onDisappear {
 			                    activeCodexSessions.setUnifiedConsumerVisible(false, consumerID: activeConsumerID)
@@ -799,6 +806,8 @@ struct UnifiedSessionsView: View {
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                     unified.setAppActive(true)
                     searchCoordinator.setAppActive(true)
+                    InstalledAgentAppsCache.shared.refreshIfStale()
+                    T3CodeSessionLookup.shared.refreshIfNeeded()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
                     unified.setAppActive(false)
@@ -1453,6 +1462,23 @@ struct UnifiedSessionsView: View {
                             .disabled(CodexResumeCoordinator.appSessionID(for: s) == nil)
                             .keyboardShortcut("o", modifiers: .command)
                             .help("Continue this session in the local Codex Desktop. Codex Desktop must use the same session storage.")
+                        Divider()
+                    }
+                    if s.source == .cursor, InstalledAgentAppsCache.shared.environment.isCursorAppInstalled {
+                        Button("Open in Cursor") { openCursorDesktop(for: s) }
+                            .help("Open the session’s workspace folder in Cursor.")
+                        Divider()
+                    }
+                    if s.source == .opencode, InstalledAgentAppsCache.shared.environment.isOpenCodeAppInstalled {
+                        Button("Open in OpenCode") { openOpenCodeDesktop() }
+                            .help("Bring the OpenCode desktop app to the front.")
+                        Divider()
+                    }
+                    if [.codex, .claude, .antigravity].contains(s.source),
+                       !s.isSideChat,
+                       InstalledAgentAppsCache.shared.environment.isT3CodeInstalled {
+                        Button("Open in T3 Code") { openT3CodeDesktop() }
+                            .help("Bring T3 Code to the front.")
                         Divider()
                     }
 	                if canResumeSession(s, antigravityCLISessionID: antigravityCLISessionID) {
@@ -3969,17 +3995,59 @@ struct UnifiedSessionsView: View {
     }
 
     private func openAntigravityDesktop() {
-        openDesktopApp(bundleIdentifier: "com.google.antigravity",
+        openDesktopApp(bundleIdentifier: AgentDesktopBundleID.antigravity,
                        notInstalled: String(localized: "Antigravity desktop is not installed."),
                        couldNotOpen: String(localized: "Could not open Antigravity desktop."))
     }
 
     private func openClaudeDesktop() {
-        openDesktopApp(bundleIdentifier: "com.anthropic.claudefordesktop",
+        openDesktopApp(bundleIdentifier: AgentDesktopBundleID.claude,
                        notInstalled: String(localized: "Claude Desktop is not installed.",
                                             comment: "Alert when a Claude Desktop chat is opened but the app is missing."),
                        couldNotOpen: String(localized: "Could not open Claude Desktop.",
                                             comment: "Alert when macOS fails to open the Claude Desktop app."))
+    }
+
+    private func openCursorDesktop(for session: Session) {
+        let presentingWindow = NSApp.keyWindow ?? NSApp.mainWindow
+        guard let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: AgentDesktopBundleID.cursor) else {
+            showActionAlert(message: String(localized: "Cursor is not installed.",
+                                            comment: "Alert when a Cursor session is opened in Cursor app but Cursor is missing."),
+                            in: presentingWindow)
+            return
+        }
+        let folder = effectiveWorkingDirectoryURL(for: session)
+        Task { @MainActor in
+            do {
+                if let folder {
+                    _ = try await NSWorkspace.shared.open([folder],
+                                                          withApplicationAt: appURL,
+                                                          configuration: NSWorkspace.OpenConfiguration())
+                } else {
+                    _ = try await NSWorkspace.shared.openApplication(at: appURL, configuration: NSWorkspace.OpenConfiguration())
+                }
+            } catch {
+                showActionAlert(message: String(localized: "Could not open Cursor.",
+                                                comment: "Alert when macOS fails to open the Cursor app."),
+                                in: presentingWindow)
+            }
+        }
+    }
+
+    private func openOpenCodeDesktop() {
+        openDesktopApp(bundleIdentifier: AgentDesktopBundleID.openCode,
+                       notInstalled: String(localized: "OpenCode desktop app is not installed.",
+                                            comment: "Alert when an OpenCode session is opened in OpenCode Desktop but the app is missing."),
+                       couldNotOpen: String(localized: "Could not open OpenCode desktop app.",
+                                            comment: "Alert when macOS fails to open the OpenCode desktop app."))
+    }
+
+    private func openT3CodeDesktop() {
+        openDesktopApp(bundleIdentifier: AgentDesktopBundleID.t3Code,
+                       notInstalled: String(localized: "T3 Code is not installed.",
+                                            comment: "Alert when a session is opened in T3 Code but the app is missing."),
+                       couldNotOpen: String(localized: "Could not open T3 Code.",
+                                            comment: "Alert when macOS fails to open the T3 Code app."))
     }
 
     private func openDesktopApp(bundleIdentifier: String, notInstalled: String, couldNotOpen: String) {
@@ -3997,27 +4065,56 @@ struct UnifiedSessionsView: View {
         }
     }
 
-    /// What double-click, Return and Command-O do: go back to the chat wherever it lives.
+    private var currentSessionOpenConfig: SessionOpenConfig {
+        SessionOpenConfig(
+            behavior: SessionOpenBehavior(rawValue: sessionOpenBehaviorRaw) ?? .openOrResume,
+            codexTarget: CodexOpenTarget(rawValue: sessionOpenCodexTargetRaw) ?? .automatic,
+            claudeTarget: ClaudeOpenTarget(rawValue: sessionOpenClaudeTargetRaw) ?? .automatic,
+            cursorTarget: CursorOpenTarget(rawValue: sessionOpenCursorTargetRaw) ?? .automatic,
+            openCodeTarget: OpenCodeOpenTarget(rawValue: sessionOpenOpenCodeTargetRaw) ?? .terminal
+        )
+    }
+
+    /// What double-click, Return and Command-O do: go back to the chat wherever it lives,
+    /// respecting the user's Return & Double-Click preferences in Settings → General.
     /// Avoids reading files when called from row actions or menu state updates.
     private func rowOpenAction(for session: Session) -> RowOpenAction? {
-        if session.source == .codex { return session.isSideChat ? nil : .codexDesktop }
-        // Neither app can open one particular chat, so bring the app forward.
-        if AntigravitySessionIDHelper.isDesktop(session) { return .antigravityApp }
-        if session.isClaudeDesktopSession { return .claudeApp }
+        let isAntigravityDesktop = AntigravitySessionIDHelper.isDesktop(session)
+        let isAntigravityCLI = AntigravitySessionIDHelper.isCLI(session)
         let resumable: Bool
         switch session.source {
         // Their full checks read files; openChat runs them before resuming.
-        case .antigravity: resumable = AntigravitySessionIDHelper.isCLI(session)
+        case .antigravity: resumable = isAntigravityCLI
         case .qwen: resumable = session.source.descriptor.supportsResume
         default: resumable = canResumeSession(session)
         }
-        guard resumable else { return nil }
-        // Resume does not check whether the chat is still running, and a second copy
-        // would write to the same chat, so a running chat's terminal comes forward instead.
-        if isSessionLive(session) {
-            return terminalFocusAvailability(for: session).canFocus ? .focusTerminal : .runningElsewhere
+        let copyable: Bool
+        switch session.source {
+        case .antigravity: copyable = isAntigravityCLI
+        case .qwen: copyable = session.source.descriptor.supportsResume
+        default: copyable = canCopyResumeCommand(session)
         }
-        return .resume
+        let live = isSessionLive(session)
+        let canFocus = live ? terminalFocusAvailability(for: session).canFocus : false
+
+        return SessionOpenPolicy.resolve(
+            input: .init(
+                source: session.source,
+                isSideChat: session.isSideChat,
+                isClaudeDesktop: session.isClaudeDesktopSession,
+                isClaudeWorkflowSubagent: session.isClaudeWorkflowSubagent,
+                isAntigravityDesktop: isAntigravityDesktop,
+                isAntigravityCLI: isAntigravityCLI,
+                isCursorACP: session.source == .cursor && session.surface == .acp,
+                isT3CodeSession: T3CodeSessionLookup.shared.isT3CodeSession(session),
+                canResume: resumable,
+                canCopyResumeCommand: copyable,
+                isLive: live,
+                canFocusTerminal: canFocus
+            ),
+            config: currentSessionOpenConfig,
+            environment: InstalledAgentAppsCache.shared.environment
+        )
     }
 
     private func openChatFromList(_ ids: Set<String>) {
@@ -4034,6 +4131,11 @@ struct UnifiedSessionsView: View {
         case .resume: if canResumeSession(session) { resume(session) }
         case .antigravityApp: openAntigravityDesktop()
         case .claudeApp: openClaudeDesktop()
+        case .vsCode: openInVSCode(session)
+        case .cursorApp: openCursorDesktop(for: session)
+        case .openCodeApp: openOpenCodeDesktop()
+        case .t3CodeApp: openT3CodeDesktop()
+        case .copyResumeCommand: copyResumeCommand(session)
         }
     }
 
@@ -5058,11 +5160,6 @@ struct TranscriptHostView: View {
 
     // The exhaustive switch above requires a renderer for each provider.
     static let coveredSources = Set(SessionSource.allCases)
-}
-
-/// How a list row goes back to its chat; chosen by `UnifiedSessionsView.rowOpenAction(for:)`.
-private enum RowOpenAction: Equatable {
-    case codexDesktop, resume, focusTerminal, runningElsewhere, antigravityApp, claudeApp
 }
 
 /// One double-click can reach the row twice (the title cell and the table). Only the

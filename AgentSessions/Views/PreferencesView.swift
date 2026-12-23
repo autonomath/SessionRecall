@@ -10,6 +10,12 @@ struct PreferencesView: View {
     @State var selectedTab: PreferencesTab?
     // Persist last-selected tab for smoother navigation across launches
     @AppStorage(PreferencesKey.lastSelectedTab) var lastSelectedTabRaw: String = PreferencesTab.general.rawValue
+    // Return / double-click open action preferences
+    @AppStorage(PreferencesKey.OpenAction.behavior) var sessionOpenBehaviorRaw: String = SessionOpenBehavior.openOrResume.rawValue
+    @AppStorage(PreferencesKey.OpenAction.codexTarget) var sessionOpenCodexTargetRaw: String = CodexOpenTarget.automatic.rawValue
+    @AppStorage(PreferencesKey.OpenAction.claudeTarget) var sessionOpenClaudeTargetRaw: String = ClaudeOpenTarget.automatic.rawValue
+    @AppStorage(PreferencesKey.OpenAction.cursorTarget) var sessionOpenCursorTargetRaw: String = CursorOpenTarget.automatic.rawValue
+    @AppStorage(PreferencesKey.OpenAction.openCodeTarget) var sessionOpenOpenCodeTargetRaw: String = OpenCodeOpenTarget.terminal.rawValue
     private let initialTabArg: PreferencesTab
     @ObservedObject var resumeSettings = CodexResumeSettings.shared
     @ObservedObject var claudeSettings = ClaudeResumeSettings.shared
@@ -809,6 +815,12 @@ struct PreferencesView: View {
 
         preferredLaunchMode = .terminal
         resumeSettings.setLaunchMode(.terminal)
+
+        sessionOpenBehaviorRaw = SessionOpenBehavior.openOrResume.rawValue
+        sessionOpenCodexTargetRaw = CodexOpenTarget.automatic.rawValue
+        sessionOpenClaudeTargetRaw = ClaudeOpenTarget.automatic.rawValue
+        sessionOpenCursorTargetRaw = CursorOpenTarget.automatic.rawValue
+        sessionOpenOpenCodeTargetRaw = OpenCodeOpenTarget.terminal.rawValue
 
         antigravitySettings.setBinaryOverride("")
         copilotSettings.setBinaryPath("")

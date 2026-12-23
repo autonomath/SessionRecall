@@ -35,6 +35,81 @@ extension PreferencesView {
                     .foregroundStyle(.secondary)
             }
 
+            sectionHeader("Return & Double-Click")
+            VStack(alignment: .leading, spacing: 12) {
+                let openBehavior = SessionOpenBehavior(rawValue: sessionOpenBehaviorRaw) ?? .openOrResume
+                labeledRow("Action") {
+                    Picker("", selection: Binding(
+                        get: { openBehavior },
+                        set: { sessionOpenBehaviorRaw = $0.rawValue }
+                    )) {
+                        ForEach(SessionOpenBehavior.allCases) { option in
+                            Text(option.title).tag(option)
+                        }
+                    }
+                    .frame(maxWidth: 260)
+                    .help("Choose what pressing Return, double-clicking a session, or pressing ⌘O does")
+                }
+
+                if openBehavior == .openOrResume {
+                    labeledRow("Codex") {
+                        Picker("", selection: Binding(
+                            get: { CodexOpenTarget(rawValue: sessionOpenCodexTargetRaw) ?? .automatic },
+                            set: { sessionOpenCodexTargetRaw = $0.rawValue }
+                        )) {
+                            ForEach(CodexOpenTarget.allCases) { target in
+                                Text(target.title).tag(target)
+                            }
+                        }
+                        .frame(maxWidth: 260)
+                        .help("Choose where Codex sessions open when you press Return or double-click")
+                    }
+
+                    labeledRow("Claude Code") {
+                        Picker("", selection: Binding(
+                            get: { ClaudeOpenTarget(rawValue: sessionOpenClaudeTargetRaw) ?? .automatic },
+                            set: { sessionOpenClaudeTargetRaw = $0.rawValue }
+                        )) {
+                            ForEach(ClaudeOpenTarget.allCases) { target in
+                                Text(target.title).tag(target)
+                            }
+                        }
+                        .frame(maxWidth: 260)
+                        .help("Choose where Claude Code sessions open when you press Return or double-click")
+                    }
+
+                    labeledRow("Cursor") {
+                        Picker("", selection: Binding(
+                            get: { CursorOpenTarget(rawValue: sessionOpenCursorTargetRaw) ?? .automatic },
+                            set: { sessionOpenCursorTargetRaw = $0.rawValue }
+                        )) {
+                            ForEach(CursorOpenTarget.allCases) { target in
+                                Text(target.title).tag(target)
+                            }
+                        }
+                        .frame(maxWidth: 260)
+                        .help("Choose where Cursor sessions open when you press Return or double-click")
+                    }
+
+                    labeledRow("OpenCode") {
+                        Picker("", selection: Binding(
+                            get: { OpenCodeOpenTarget(rawValue: sessionOpenOpenCodeTargetRaw) ?? .terminal },
+                            set: { sessionOpenOpenCodeTargetRaw = $0.rawValue }
+                        )) {
+                            ForEach(OpenCodeOpenTarget.allCases) { target in
+                                Text(target.title).tag(target)
+                            }
+                        }
+                        .frame(maxWidth: 260)
+                        .help("Choose where OpenCode sessions open when you press Return or double-click")
+                    }
+                }
+
+                Text("Controls what Return, double-click, and ⌘O do in the session list. Auto opens sessions in their origin app (including T3 Code when detected); other CLI agents resume in your Terminal App below.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             sectionHeader("Resume")
             VStack(alignment: .leading, spacing: 12) {
                 // Terminal app preference for both Codex and Claude resumes

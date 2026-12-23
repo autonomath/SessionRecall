@@ -7,7 +7,7 @@
 <p align="center"><b>Find the AI coding session you remember — and jump straight back into it.</b><br>A free Mac app for everything your coding agents have done, with a global shortcut and ranked search that beats searching inside your own harness.</p>
 
 <p align="center">
-  <a href="https://github.com/autonomath/SessionRecall/releases/latest"><b>Download SessionRecall 1.5.7</b></a>
+  <a href="https://github.com/autonomath/SessionRecall/releases/latest"><b>Download SessionRecall 1.5.8</b></a>
   ·
   <a href="https://autonomath.github.io/SessionRecall/">Website</a>
   ·
@@ -31,7 +31,7 @@ Even when you are already working in Codex, finding an older thread through the 
 1. **Press `⌃⌥⌘R` from any app** (configurable in Settings → General) to bring SessionRecall forward with the search field already focused.
 2. **Type what you remember** — ranked results and matching passages update as you type, including archived Codex chats and errors buried in tool output.
 3. **Step with `↑` / `↓` (or `⌃P` / `⌃N`)** to preview transcripts live while focus stays in the search box.
-4. **Press `Return`** (or double-click / `⌘O`) to jump straight into that exact conversation in Codex Desktop, bring a running Claude Code / OpenCode / Antigravity terminal tab forward, or resume CLI agents in your chosen terminal.
+4. **Press `Return`** (or double-click / `⌘O`) to jump straight into that conversation in its harness — Codex Desktop, VS Code, Cursor, Claude Desktop, OpenCode, Antigravity, T3 Code, a running terminal tab, or your chosen CLI terminal. Configure what Return and double-click do (including per-harness targets, Copy resume command, or browse-only) in **Settings → General → Return & Double-Click**.
 
 ## The problem it solves
 
@@ -80,7 +80,7 @@ SessionRecall is based on Agent Sessions 8.0.2, including Antigravity and Grok B
 - **Every agent in one list.** Sessions from all supported agents sit side by side, with filters per agent and project.
 - **See the whole chat at a glance.** The Session view draws the chat as marks, down the side or across the top: your prompts, the replies, tool runs, and dots where your search matched. Point at a mark to read it, click to go there.
 - **Read the session.** Each turn shows your prompt and the agent's answer. Tool calls, failed ones included, sit behind the Tools chip, and Find searches all of it.
-- **Pick up where you left off.** Press `Return`, double-click, or `⌘O` to jump straight into a Codex thread in Codex Desktop, focus a running Claude Code / OpenCode / Antigravity terminal tab, or resume CLI sessions in Terminal.app, iTerm2, Warp, Ghostty or Macterm. Claude Code sessions can also open in VS Code.
+- **Pick up where you left off.** Press `Return`, double-click, or `⌘O` to jump back into your chosen harness — Codex Desktop, VS Code, Cursor, Claude Desktop, OpenCode, Antigravity, T3 Code, a running terminal tab, or CLI resume in Terminal.app, iTerm2, Warp, Ghostty or Macterm. Configure global and per-harness Return / double-click behavior in **Settings → General → Return & Double-Click**.
 - **See which session is burning your quota.** The Quota Meter shows live per-session Codex and Claude burn against the 5-hour and weekly limits, in the menu bar or beside the MacBook camera.
 - **See what a session used.** Session Info shows the model, tokens, activity and an API-equivalent cost, when the agent records them.
 
@@ -114,7 +114,7 @@ Cline CLI and Cline Desktop support comes from Agent Sessions 5.4. DeepSeek Harn
 
 ## Install
 
-1. Download **SessionRecall-1.5.7.dmg** from the [latest release](https://github.com/autonomath/SessionRecall/releases/latest).
+1. Download **SessionRecall-1.5.8.dmg** from the [latest release](https://github.com/autonomath/SessionRecall/releases/latest).
 2. Open it and drag SessionRecall to Applications. The app is signed with a Developer ID and notarized by Apple.
 3. Open SessionRecall. It finds your agents' session folders and builds its search index in the background. You can browse and search while it works.
 

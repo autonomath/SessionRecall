@@ -39,9 +39,9 @@ EXPECTED_INFO_PLIST_KEYS = {
 }
 PLANNED_TRANSLATION_LOCALES = {"zh-Hans"}
 REQUIRED_INFO_COMMENT_KEYS = {"CFBundleDisplayName", "CFBundleName"}
-EXPECTED_LOCALIZABLE_KEY_COUNT = 1977
+EXPECTED_LOCALIZABLE_KEY_COUNT = 2008
 EXPECTED_LOCALIZABLE_KEY_SHA256 = (
-    "bfcac4620463c95207e2e911c2dfb73bc8b01afac8cac1c38dc2eb8bf880140f"
+    "9f4bfd8d1885421a814f31b749181af05fd3fd5d4e22e274fbcf6fac34948dcc"
 )
 PRESERVED_TERMS = (
     "github.com/autonomath/SessionRecall",
@@ -52,8 +52,10 @@ PRESERVED_TERMS = (
     "GitHub Discussions",
     "Antigravity CLI",
     "Claude Desktop",
+    "Codex Desktop",
     "Claude Code",
     "Codex CLI",
+    "T3 Code",
     "Qwen Code",
     "Kimi Code",
     "Grok CLI",

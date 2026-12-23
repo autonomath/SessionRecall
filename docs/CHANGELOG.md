@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## SessionRecall 1.5.8 - 2026-12-23
+
+- Added **Settings → General → Return & Double-Click** to control what pressing Return, double-clicking a session, or pressing `⌘O` does across major harnesses: choose **Open or resume in agent**, **Copy resume command**, or **Do nothing (browse only)**.
+- Added per-harness open-target preferences for **Codex** (`Auto (origin app)`, `Codex Desktop`, `Terminal CLI`, `T3 Code`), **Claude Code** (`Auto (origin app)`, `Terminal CLI`, `VS Code`, `Claude Desktop`, `T3 Code`), **Cursor** (`Auto (CLI / Cursor app)`, `Cursor app`, `Terminal CLI`), and **OpenCode** (`Terminal CLI`, `OpenCode app`).
+- Added automatic **T3 Code** origin detection (via Codex `originator` metadata and T3 Code's local `statev2.sqlite` thread database) so sessions started from T3 Code route back to T3 Code in `Auto` mode, plus direct **Open in Cursor**, **Open in OpenCode**, and **Open in T3 Code** context-menu actions.
+
 ## SessionRecall 1.5.7 - 2026-12-23
 
 - Fixed initial launch selection so the right-hand transcript pane promotes to the newest conversation at the top of the list once active providers finish launching, instead of staying stuck on whichever small provider finished hydrating first (without interrupting manual selections, active searches, custom sorts, or later background updates).

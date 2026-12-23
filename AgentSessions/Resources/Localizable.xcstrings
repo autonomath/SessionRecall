@@ -33000,6 +33000,533 @@
           }
         }
       }
+    },
+    "Action": {
+      "comment": "Settings, General: label for the Return & double-click action picker.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Action"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "操作"
+          }
+        }
+      }
+    },
+    "Auto (CLI / Cursor app)": {
+      "comment": "Settings, General: automatic open target for Cursor sessions.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto (CLI / Cursor app)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动（CLI / Cursor 应用）"
+          }
+        }
+      }
+    },
+    "Auto (origin app)": {
+      "comment": "Settings, General: automatic open target using the session's origin app.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto (origin app)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动（来源应用）"
+          }
+        }
+      }
+    },
+    "Bring T3 Code to the front.": {
+      "comment": "Tooltip for the Open in T3 Code action.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bring T3 Code to the front."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将 T3 Code 移至最前。"
+          }
+        }
+      }
+    },
+    "Bring the OpenCode desktop app to the front.": {
+      "comment": "Tooltip for the Open in OpenCode action.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bring the OpenCode desktop app to the front."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将 OpenCode 桌面应用移至最前。"
+          }
+        }
+      }
+    },
+    "Choose what pressing Return, double-clicking a session, or pressing ⌘O does": {
+      "comment": "Settings, General: tooltip for the Return & double-click action picker.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose what pressing Return, double-clicking a session, or pressing ⌘O does"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择按 Return、双击会话或按 ⌘O 时执行的操作"
+          }
+        }
+      }
+    },
+    "Choose where Claude Code sessions open when you press Return or double-click": {
+      "comment": "Settings, General: tooltip for the Claude Code open target picker.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose where Claude Code sessions open when you press Return or double-click"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择按 Return 或双击时打开 Claude Code 会话的位置"
+          }
+        }
+      }
+    },
+    "Choose where Codex sessions open when you press Return or double-click": {
+      "comment": "Settings, General: tooltip for the Codex open target picker.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose where Codex sessions open when you press Return or double-click"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择按 Return 或双击时打开 Codex 会话的位置"
+          }
+        }
+      }
+    },
+    "Choose where Cursor sessions open when you press Return or double-click": {
+      "comment": "Settings, General: tooltip for the Cursor open target picker.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose where Cursor sessions open when you press Return or double-click"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择按 Return 或双击时打开 Cursor 会话的位置"
+          }
+        }
+      }
+    },
+    "Choose where OpenCode sessions open when you press Return or double-click": {
+      "comment": "Settings, General: tooltip for the OpenCode open target picker.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose where OpenCode sessions open when you press Return or double-click"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择按 Return 或双击时打开 OpenCode 会话的位置"
+          }
+        }
+      }
+    },
+    "Claude Desktop": {
+      "comment": "Settings, General: Claude Desktop target option.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Desktop"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Desktop"
+          }
+        }
+      }
+    },
+    "Codex Desktop": {
+      "comment": "Settings, General: Codex Desktop target option.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex Desktop"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex Desktop"
+          }
+        }
+      }
+    },
+    "Controls what Return, double-click, and ⌘O do in the session list. Auto opens sessions in their origin app (including T3 Code when detected); other CLI agents resume in your Terminal App below.": {
+      "comment": "Settings, General: caption explaining Return & Double-Click behavior.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controls what Return, double-click, and ⌘O do in the session list. Auto opens sessions in their origin app (including T3 Code when detected); other CLI agents resume in your Terminal App below."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "控制会话列表中按 Return、双击和按 ⌘O 的行为。“自动”会在来源应用中打开会话（检测到时包含 T3 Code）；其他 CLI 智能体会在下方设置的 Terminal App 中继续。"
+          }
+        }
+      }
+    },
+    "Copy resume command": {
+      "comment": "Settings, General: Return & double-click action that copies the CLI resume command.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy resume command"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制继续命令"
+          }
+        }
+      }
+    },
+    "Could not open Cursor.": {
+      "comment": "Error message when Cursor fails to open.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not open Cursor."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法打开 Cursor。"
+          }
+        }
+      }
+    },
+    "Could not open OpenCode desktop app.": {
+      "comment": "Error message when OpenCode desktop app fails to open.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not open OpenCode desktop app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法打开 OpenCode 桌面应用。"
+          }
+        }
+      }
+    },
+    "Could not open T3 Code.": {
+      "comment": "Error message when T3 Code fails to open.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not open T3 Code."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法打开 T3 Code。"
+          }
+        }
+      }
+    },
+    "Cursor app": {
+      "comment": "Settings, General: Cursor desktop app target option.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cursor app"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cursor 应用"
+          }
+        }
+      }
+    },
+    "Cursor is not installed.": {
+      "comment": "Error message when Cursor is not installed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cursor is not installed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未安装 Cursor。"
+          }
+        }
+      }
+    },
+    "Do nothing (browse only)": {
+      "comment": "Settings, General: Return & double-click action that disables opening.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do nothing (browse only)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不执行操作（仅浏览）"
+          }
+        }
+      }
+    },
+    "Open in Cursor": {
+      "comment": "Context menu action to open a session workspace in Cursor.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Cursor"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Cursor 中打开"
+          }
+        }
+      }
+    },
+    "Open in OpenCode": {
+      "comment": "Context menu action to bring OpenCode desktop app to the front.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in OpenCode"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 OpenCode 中打开"
+          }
+        }
+      }
+    },
+    "Open in T3 Code": {
+      "comment": "Context menu action to bring T3 Code to the front.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in T3 Code"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 T3 Code 中打开"
+          }
+        }
+      }
+    },
+    "Open or resume in agent": {
+      "comment": "Settings, General: default Return & double-click action.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open or resume in agent"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在智能体中打开或继续"
+          }
+        }
+      }
+    },
+    "Open the session’s workspace folder in Cursor.": {
+      "comment": "Tooltip for the Open in Cursor action.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the session’s workspace folder in Cursor."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Cursor 中打开此会话的工作区文件夹。"
+          }
+        }
+      }
+    },
+    "OpenCode app": {
+      "comment": "Settings, General: OpenCode desktop app target option.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenCode app"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenCode 应用"
+          }
+        }
+      }
+    },
+    "OpenCode desktop app is not installed.": {
+      "comment": "Error message when OpenCode desktop app is not installed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenCode desktop app is not installed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未安装 OpenCode 桌面应用。"
+          }
+        }
+      }
+    },
+    "Return & Double-Click": {
+      "comment": "Settings, General: section header for Return & double-click session open behavior.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return & Double-Click"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return 与双击"
+          }
+        }
+      }
+    },
+    "T3 Code": {
+      "comment": "Settings, General: T3 Code target option.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "T3 Code"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "T3 Code"
+          }
+        }
+      }
+    },
+    "T3 Code is not installed.": {
+      "comment": "Error message when T3 Code is not installed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "T3 Code is not installed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未安装 T3 Code。"
+          }
+        }
+      }
+    },
+    "Terminal CLI": {
+      "comment": "Settings, General: Terminal CLI target option.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminal CLI"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminal 命令行"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

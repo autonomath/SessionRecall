@@ -226,6 +226,14 @@ enum PreferencesKey {
         static let showProbeSessionsInHUD = "CockpitShowProbeSessionsInHUD"
         static let hudReduceTransparency = "CockpitHUDReduceTransparency"
     }
+
+    enum OpenAction {
+        static let behavior = "SessionOpenBehavior"
+        static let codexTarget = "SessionOpenCodexTarget"
+        static let claudeTarget = "SessionOpenClaudeTarget"
+        static let cursorTarget = "SessionOpenCursorTarget"
+        static let openCodeTarget = "SessionOpenOpenCodeTarget"
+    }
 }
 
 enum SessionViewAutoScrollTarget: String, CaseIterable, Identifiable {
