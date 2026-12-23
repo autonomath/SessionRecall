@@ -7,6 +7,7 @@
 <meta name="description" content="SessionRecall is a free Mac app that puts your Codex, Claude Code, Cursor and other coding-agent sessions in one list, with a search that finds the chat you remember.">
 <link rel="canonical" href="https://autonomath.github.io/SessionRecall/">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
 <meta name="theme-color" content="#EBEFF3">
 <link rel="preload" as="image" href="shots/sessionrecall-transcript.webp" type="image/webp">
 <meta property="og:type" content="website">
@@ -180,7 +181,18 @@
   /* Screenshots and navigation (added December 2026) */
   .topnav { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 0 0; }
   .brand { display: inline-flex; align-items: center; gap: 10px; font-family: var(--serif); font-size: 22px; color: var(--ink); text-decoration: none; }
-  .brand img { width: 28px; height: 28px; }
+  .brand img { width: 34px; height: 34px; margin: -3px -2px; }
+  .hero-icon { display: block; width: 84px; height: 84px; margin: 0 auto 14px; }
+  kbd { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; font-size: 0.88em; font-weight: 500; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 6px; padding: 1px 7px; white-space: nowrap; }
+  .flow-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 28px; }
+  .flow-card { background: var(--panel); border-radius: 14px; padding: 22px 22px 20px; box-shadow: 0 1px 0 var(--rule), 0 14px 32px -26px rgba(22, 32, 42, 0.35); display: flex; flex-direction: column; gap: 10px; }
+  .flow-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 32px; }
+  .flow-keys kbd { font-size: 14px; padding: 3px 9px; background: var(--ground); }
+  .flow-keys .key-hi { background: var(--soft); border-color: #E2BE42; }
+  .flow-card h3 { font-family: var(--serif); font-weight: 400; font-size: 22px; line-height: 1.2; margin: 0; }
+  .flow-card p { margin: 0; font-size: 15px; color: var(--muted); line-height: 1.5; }
+  .flow-note { margin: 18px 0 0; font-size: 14px; color: var(--muted); }
+  @media (max-width: 900px) { .flow-grid { grid-template-columns: 1fr; } }
   .topnav nav { display: flex; align-items: center; gap: 22px; font-size: 15px; }
   .topnav nav a { color: var(--muted); text-decoration: none; }
   .topnav nav a:hover { color: var(--ink); }
@@ -253,8 +265,9 @@
 <header class="hero v2">
   <div class="wrap">
     <div class="topnav">
-      <a class="brand" href="./"><img src="favicon.svg" alt="" width="28" height="28">SessionRecall</a>
+      <a class="brand" href="./"><img src="icon.png" alt="" width="34" height="34">SessionRecall</a>
       <nav aria-label="On this page">
+        <a href="#jump">Quick jump</a>
         <a href="#search">Search</a>
         <a href="#filters">Filters</a>
         <a href="#history">Session history</a>
@@ -264,9 +277,10 @@
       </nav>
     </div>
     <div class="hero-copy">
+      <img class="hero-icon" src="icon.png" width="84" height="84" alt="SessionRecall">
       <p class="kicker">Free Mac app · Codex, Claude Code, Cursor and 13 more agents</p>
       <h1>Find the agent session you remember</h1>
-      <p class="lede">Your AI coding agents save every session on your Mac. SessionRecall puts them in one list, finds the chat you remember, shows the passage that matched, and opens the chat there.</p>
+      <p class="lede">Press <kbd>⌃⌥⌘R</kbd> from any app, type a few words you remember, and press <kbd>↩</kbd> to jump straight back into that chat — faster and more accurately than searching inside Codex itself.</p>
       <p class="get"><a class="dl" href="https://github.com/autonomath/SessionRecall/releases/latest">Download SessionRecall 1.5.7</a><span>Signed and notarized · macOS 14 or later · <a href="https://github.com/autonomath/SessionRecall">source</a></span></p>
       <p class="note">Open source. Everything stays on your Mac.</p>
     </div>
@@ -288,6 +302,34 @@
     </ol>
   </div>
 </header>
+
+<section class="feature" id="jump" aria-labelledby="jump-title">
+  <div class="wrap">
+    <div class="feature-head">
+      <p class="eyebrow">Quick jump</p>
+      <h2 class="big" id="jump-title">Jump between sessions faster than your own harness</h2>
+      <p class="intro">Even while working inside Codex, hunting through the sidebar or built-in search breaks your flow — especially when the thread is archived or the clue is an error buried in tool output. SessionRecall works like Spotlight for all your coding sessions, without lifting your hands off the keyboard.</p>
+    </div>
+    <div class="flow-grid">
+      <div class="flow-card">
+        <div class="flow-keys"><kbd class="key-hi">⌃⌥⌘R</kbd></div>
+        <h3>Summon from any app</h3>
+        <p>One global shortcut brings SessionRecall to the front with the search box focused, whether you are in Codex, your editor, a terminal or Chrome. Customize it anytime in Settings → General.</p>
+      </div>
+      <div class="flow-card">
+        <div class="flow-keys"><kbd>↑</kbd><kbd>↓</kbd><span>or</span><kbd>⌃P</kbd><kbd>⌃N</kbd></div>
+        <h3>Preview without losing focus</h3>
+        <p>Ranked matches and passages appear as you type — including archived Codex chats and tool output. Step through results with the arrow keys while the full transcript updates live beside the list.</p>
+      </div>
+      <div class="flow-card">
+        <div class="flow-keys"><kbd class="key-hi">↩ Return</kbd></div>
+        <h3>Land straight in the thread</h3>
+        <p>Press Return (or double-click, or <kbd>⌘O</kbd>) to jump straight into that exact conversation in Codex Desktop, focus a running Claude Code, OpenCode or Antigravity tab, or resume CLI sessions in your terminal.</p>
+      </div>
+    </div>
+    <p class="flow-note">Tip: press <kbd>⇧↩</kbd> in the search field to force a full scan of unindexed sessions on disk.</p>
+  </div>
+</section>
 
 <section class="feature" id="search" aria-labelledby="search-title">
   <div class="wrap">
@@ -392,7 +434,7 @@
     <div class="feats">
       <div><h3>Every agent in one list</h3><p>Codex, Claude Code, Cursor, GitHub Copilot CLI, OpenCode, Cline and ten more, read from the files they already write.</p></div>
       <div><h3>Search that ranks</h3><p>Every word of every session is indexed, tool output included. The chat you meant comes first, with the passage that matched. Filters keep it to a date, a project or a folder.</p></div>
-      <div><h3>Read and resume</h3><p>Each turn shows the prompt and the answer, with tool calls a click away. Resume supported sessions in Terminal, iTerm2, Warp, Ghostty or Macterm.</p></div>
+      <div><h3>Jump back in</h3><p>Summon with <kbd>⌃⌥⌘R</kbd>, pick with <kbd>↑</kbd>/<kbd>↓</kbd>, and press <kbd>↩</kbd> to open Codex chats in Codex Desktop, focus active terminal tabs, or resume CLI sessions in Terminal, iTerm2, Warp, Ghostty or Macterm.</p></div>
       <div><h3>See what it costs</h3><p>The Quota Meter shows which Codex or Claude session is using up your limits. Session Info lists models, tokens and API-equivalent cost.</p></div>
     </div>
   </div>

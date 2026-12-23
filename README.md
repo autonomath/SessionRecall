@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="website/og.png" alt="SessionRecall: find the AI coding session you remember. Right chat first in 17 everyday searches: Agent Sessions 6.6, 4. Codex app search, 5. SessionRecall, 16." width="100%" style="max-width:900px;border-radius:8px;"/>
+  <img src="website/icon.png" alt="SessionRecall icon" width="96" height="96"/>
 </p>
 
 <h1 align="center">SessionRecall</h1>
 
-<p align="center"><b>Find the AI coding session you remember.</b><br>A free Mac app for everything your coding agents have done, with a search that puts the chat you meant first.</p>
+<p align="center"><b>Find the AI coding session you remember — and jump straight back into it.</b><br>A free Mac app for everything your coding agents have done, with a global shortcut and ranked search that beats searching inside your own harness.</p>
 
 <p align="center">
   <a href="https://github.com/autonomath/SessionRecall/releases/latest"><b>Download SessionRecall 1.5.7</b></a>
@@ -16,9 +16,22 @@
 
 <p align="center"><sub>Free and open source · macOS 14 or later · Apple silicon and Intel · signed and notarized</sub></p>
 
-Your coding agents keep a record of everything: every prompt you typed, every answer, every command they ran and what it printed. Codex, Claude Code, Cursor and 13 other coding agents save those sessions as files on your Mac, each in its own folder and format. SessionRecall reads them where they are and puts them in one list you can browse, search, read and resume.
+<p align="center">
+  <img src="website/og.png" alt="SessionRecall: find the AI coding session you remember. Right chat first in 17 everyday searches: Agent Sessions 6.6, 4. Codex app search, 5. SessionRecall, 16." width="100%" style="max-width:900px;border-radius:8px;"/>
+</p>
 
-It is built on [Agent Sessions](https://github.com/jazzyalex/agent-sessions) by Alexander Malakhov and keeps everything that app does. What it changes is search. You type the few words you remember, and the chat you meant comes first, with the passage that matched.
+Your coding agents keep a record of everything: every prompt you typed, every answer, every command they ran and what it printed. Codex, Claude Code, Cursor and 13 other coding agents save those sessions as files on your Mac, each in its own folder and format. SessionRecall reads them where they are and puts them in one list you can summon from anywhere, search, read and jump straight back into.
+
+It is built on [Agent Sessions](https://github.com/jazzyalex/agent-sessions) by Alexander Malakhov and keeps everything that app does. What it changes is how fast you get back to the right thread: press **`⌃⌥⌘R`** from any app, type a few words you remember, step through ranked passages with **`↑`/`↓`**, and press **`Return`** to open that exact chat in Codex Desktop (or focus/resume your other agents).
+
+## Jump between sessions faster than inside Codex itself
+
+Even when you are already working in Codex, finding an older thread through the sidebar or built-in search slows you down — Codex skips archived chats, ignores tool output, and needs exact text or words in order. SessionRecall turns cross-session switching into a single keyboard loop:
+
+1. **Press `⌃⌥⌘R` from any app** (configurable in Settings → General) to bring SessionRecall forward with the search field already focused.
+2. **Type what you remember** — ranked results and matching passages update as you type, including archived Codex chats and errors buried in tool output.
+3. **Step with `↑` / `↓` (or `⌃P` / `⌃N`)** to preview transcripts live while focus stays in the search box.
+4. **Press `Return`** (or double-click / `⌘O`) to jump straight into that exact conversation in Codex Desktop, bring a running Claude Code / OpenCode / Antigravity terminal tab forward, or resume CLI agents in your chosen terminal.
 
 ## The problem it solves
 
@@ -67,7 +80,7 @@ SessionRecall is based on Agent Sessions 8.0.2, including Antigravity and Grok B
 - **Every agent in one list.** Sessions from all supported agents sit side by side, with filters per agent and project.
 - **See the whole chat at a glance.** The Session view draws the chat as marks, down the side or across the top: your prompts, the replies, tool runs, and dots where your search matched. Point at a mark to read it, click to go there.
 - **Read the session.** Each turn shows your prompt and the agent's answer. Tool calls, failed ones included, sit behind the Tools chip, and Find searches all of it.
-- **Pick up where you left off.** Copy a resume command, or open a supported CLI session in Terminal.app, iTerm2, Warp, Ghostty or Macterm. Claude Code sessions can open in VS Code.
+- **Pick up where you left off.** Press `Return`, double-click, or `⌘O` to jump straight into a Codex thread in Codex Desktop, focus a running Claude Code / OpenCode / Antigravity terminal tab, or resume CLI sessions in Terminal.app, iTerm2, Warp, Ghostty or Macterm. Claude Code sessions can also open in VS Code.
 - **See which session is burning your quota.** The Quota Meter shows live per-session Codex and Claude burn against the 5-hour and weekly limits, in the menu bar or beside the MacBook camera.
 - **See what a session used.** Session Info shows the model, tokens, activity and an API-equivalent cost, when the agent records them.
 
