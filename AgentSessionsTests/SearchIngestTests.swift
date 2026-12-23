@@ -961,7 +961,7 @@ final class SearchIngestTests: XCTestCase {
         // quiet-period gate added for actively-appending files. See
         // testIngestSkipsHotFileWithinQuietPeriod/testIngestReindexesQuietFileAfterQuietPeriodElapses
         // for gate-specific coverage.
-        _ = try await service.ingest(source: .codex, files: [refA1, refB], toolIOEnabled: false, quietSeconds: 0)
+        _ = try await service.ingest(source: .codex, files: [refA1, refB], toolIOEnabled: false, quietSeconds: 0, reingestCooldownOverride: 0)
 
         // Bump mtime+content on file A only.
         try (
@@ -974,7 +974,7 @@ final class SearchIngestTests: XCTestCase {
         let refA2 = try fileRef(for: urlA)
         XCTAssertNotEqual(refA2.mtime, refA1.mtime, "sanity: mtime must have changed")
 
-        let second = try await service.ingest(source: .codex, files: [refA2, refB], toolIOEnabled: false, quietSeconds: 0)
+        let second = try await service.ingest(source: .codex, files: [refA2, refB], toolIOEnabled: false, quietSeconds: 0, reingestCooldownOverride: 0)
         XCTAssertEqual(second.total, 2)
         XCTAssertEqual(second.skipped, 1, "only the unchanged file (b) should be skipped")
         XCTAssertEqual(second.processed, 1)
@@ -1152,7 +1152,7 @@ final class SearchIngestTests: XCTestCase {
         let firstRef = try fileRef(for: url)
 
         // Establish an existing row so the second call is a re-ingest, not first-time.
-        let first = try await service.ingest(source: .codex, files: [firstRef], toolIOEnabled: false, quietSeconds: 3600)
+        let first = try await service.ingest(source: .codex, files: [firstRef], toolIOEnabled: false, quietSeconds: 3600, reingestCooldownOverride: 0)
         XCTAssertEqual(first.processed, 1)
 
         // Mutate the file and bump mtime to "now" so it looks actively-changing.
@@ -1202,7 +1202,7 @@ final class SearchIngestTests: XCTestCase {
         let service = SearchIngestService(db: db)
         let firstRef = try fileRef(for: url)
 
-        let first = try await service.ingest(source: .codex, files: [firstRef], toolIOEnabled: false, quietSeconds: 3600)
+        let first = try await service.ingest(source: .codex, files: [firstRef], toolIOEnabled: false, quietSeconds: 3600, reingestCooldownOverride: 0)
         XCTAssertEqual(first.processed, 1)
 
         // Mutate the file, but set its mtime 2 hours in the past — simulating a session
@@ -1212,7 +1212,7 @@ final class SearchIngestTests: XCTestCase {
         let quietRef = try fileRef(for: url)
         XCTAssertNotEqual(quietRef.mtime, firstRef.mtime, "sanity: mtime must have changed")
 
-        let second = try await service.ingest(source: .codex, files: [quietRef], toolIOEnabled: false, quietSeconds: 3600)
+        let second = try await service.ingest(source: .codex, files: [quietRef], toolIOEnabled: false, quietSeconds: 3600, reingestCooldownOverride: 0)
         XCTAssertEqual(second.processed, 1, "file quiet well beyond the window must be re-ingested")
         XCTAssertEqual(second.skipped, 0)
 
@@ -1243,17 +1243,17 @@ final class SearchIngestTests: XCTestCase {
     // MARK: - SearchIngestService: size-aware re-ingest cooldown
 
     func testReingestCooldownTiers() {
-        // Small tier: strictly under 2MB gets no additional cooldown (quiet gate alone).
-        XCTAssertEqual(SearchIngestService.reingestCooldown(forFileSize: 0), 0)
-        XCTAssertEqual(SearchIngestService.reingestCooldown(forFileSize: 1_999_999), 0)
+        // Small tier: strictly under 2MB -> 15 minutes (live search scans dirty files from disk).
+        XCTAssertEqual(SearchIngestService.reingestCooldown(forFileSize: 0), 15 * 60)
+        XCTAssertEqual(SearchIngestService.reingestCooldown(forFileSize: 1_999_999), 15 * 60)
 
-        // Medium tier: [2MB, 20MB) -> 15 minutes.
-        XCTAssertEqual(SearchIngestService.reingestCooldown(forFileSize: 2_000_000), 15 * 60)
-        XCTAssertEqual(SearchIngestService.reingestCooldown(forFileSize: 19_999_999), 15 * 60)
+        // Medium tier: [2MB, 20MB) -> 30 minutes.
+        XCTAssertEqual(SearchIngestService.reingestCooldown(forFileSize: 2_000_000), 30 * 60)
+        XCTAssertEqual(SearchIngestService.reingestCooldown(forFileSize: 19_999_999), 30 * 60)
 
-        // Large tier: >= 20MB -> 45 minutes.
-        XCTAssertEqual(SearchIngestService.reingestCooldown(forFileSize: 20_000_000), 45 * 60)
-        XCTAssertEqual(SearchIngestService.reingestCooldown(forFileSize: 500_000_000), 45 * 60)
+        // Large tier: >= 20MB -> 60 minutes.
+        XCTAssertEqual(SearchIngestService.reingestCooldown(forFileSize: 20_000_000), 60 * 60)
+        XCTAssertEqual(SearchIngestService.reingestCooldown(forFileSize: 500_000_000), 60 * 60)
     }
 
     func testReingestCooldownSkipsSecondReingestWithinOverrideWindow() async throws {
@@ -2385,8 +2385,24 @@ final class SearchIngestTests: XCTestCase {
             "999 of \(formattedTotal) (99%)"
         )
 
+        // Incremental/partial search indexing reports progress from where this run started
+        // (workProcessed / workTotal), never 99% based on already-indexed corpus size.
+        let incrementalStart = UnifiedSessionIndexer.SearchIndexingProgress(
+            indexed: 7700, total: 7735, workProcessed: 0, workTotal: 35, alreadyIndexedAtStart: 7700, activeSources: 1
+        )
+        XCTAssertEqual(incrementalStart.percent, 0)
+        XCTAssertEqual(SearchIndexingDisplayPolicy.bannerCountText(for: incrementalStart), "0 of 35 (0%)")
+        let incrementalMid = UnifiedSessionIndexer.SearchIndexingProgress(
+            indexed: 7712, total: 7735, workProcessed: 12, workTotal: 35, alreadyIndexedAtStart: 7700, activeSources: 1
+        )
+        XCTAssertEqual(incrementalMid.percent, 34)
+        let incrementalFooter = SearchIndexingDisplayPolicy.footerStatusText(for: incrementalMid)
+        XCTAssertTrue(incrementalFooter.contains("12/35"), "unexpected footer: \(incrementalFooter)")
+        XCTAssertTrue(incrementalFooter.contains("34%"), "unexpected footer: \(incrementalFooter)")
+        XCTAssertEqual(SearchIndexingDisplayPolicy.bannerCountText(for: incrementalMid), "12 of 35 (34%)")
+
         let unknownTotal = UnifiedSessionIndexer.SearchIndexingProgress(
-            indexed: 0, total: 0, workProcessed: 0, workTotal: 1, alreadyIndexedAtStart: 0, activeSources: 1
+            indexed: 0, total: 0, workProcessed: 0, workTotal: 0, alreadyIndexedAtStart: 0, activeSources: 1
         )
         XCTAssertNil(unknownTotal.percent)
         XCTAssertNil(SearchIndexingDisplayPolicy.bannerCountText(for: unknownTotal))

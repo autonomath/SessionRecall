@@ -173,9 +173,9 @@ final class OpenClawSessionIndexer: ObservableObject, @unchecked Sendable {
                                           processed: Int,
                                           total: Int) {
         guard isCurrentRefresh(token) else { return }
-        totalFiles = existingCount + total
+        totalFiles = total
         hasEmptyDirectory = existingCount == 0 && total == 0
-        filesProcessed = existingCount + processed
+        filesProcessed = processed
         if processed > 0 {
             progressText = "Indexed \(processed)/\(total)"
         }
@@ -456,8 +456,8 @@ final class OpenClawSessionIndexer: ObservableObject, @unchecked Sendable {
                         }
                     }
                     self.launchPhase = .scanning
-                    self.filesProcessed = hydratedWithArchives.count
-                    self.totalFiles = hydratedWithArchives.count
+                    self.filesProcessed = 0
+                    self.totalFiles = 0
                     self.progressText = "Loaded \(hydratedWithArchives.count) from index"
                 }
                 #if DEBUG

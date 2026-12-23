@@ -690,8 +690,8 @@ struct SearchPreferencesPane: View {
                 HStack(spacing: 6) {
                     ProgressView()
                         .controlSize(.mini)
-                    if liveIndexingProgress.total > 0, let percent = liveIndexingProgress.percent {
-                        Text("Indexing in the background (\(liveIndexingProgress.indexed) of \(liveIndexingProgress.total), \(percent)%)…",
+                    if liveIndexingProgress.workTotal > 0, let percent = liveIndexingProgress.percent {
+                        Text("Indexing in the background (\(liveIndexingProgress.workProcessed) of \(liveIndexingProgress.workTotal), \(percent)%)…",
                              comment: "Settings, Search: status line while sessions are being indexed in the background.")
                     } else {
                         Text("Indexing in the background…",

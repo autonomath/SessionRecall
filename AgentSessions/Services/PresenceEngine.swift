@@ -1361,8 +1361,24 @@ actor PresenceEngine {
                 out.append(contentsOf: itermPresences)
             }
         } else if shouldUseITermSnapshot {
+            let itermProbeMinInterval = CodexActiveSessionsModel.itermProbeMinIntervalSeconds(
+                appIsActive: appIsActiveSnapshot,
+                isCockpitVisible: isCockpitVisibleSnapshot,
+                isPinnedCockpitVisible: isPinnedCockpitVisibleSnapshot
+            )
+            let itermPresenceCacheTTL = CodexActiveSessionsModel.effectiveCachedProcessPresenceTTL(
+                baseTTL: ttl,
+                processProbeMinInterval: itermProbeMinInterval,
+                pollInterval: CodexActiveSessionsModel.effectivePollIntervalSeconds(
+                    appIsActive: appIsActiveSnapshot,
+                    hasVisibleConsumer: hasVisibleConsumerSnapshot,
+                    isCockpitVisible: isCockpitVisibleSnapshot,
+                    isPinnedCockpitVisible: isPinnedCockpitVisibleSnapshot
+                ),
+                hasVisibleConsumer: hasVisibleConsumerSnapshot
+            )
             itermPresences = CodexActiveSessionsModel.filterSupportedPresences(
-                cachedITermPresences.filter { !$0.isStale(now: now, ttl: ttl) }
+                cachedITermPresences.filter { !$0.isStale(now: now, ttl: itermPresenceCacheTTL) }
             )
             itermTabTitleByTTY = cachedITermTabTitleByTTY
             itermTabTitleBySessionGuid = cachedITermTabTitleBySessionGuid

@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 
@@ -147,7 +148,7 @@ actor OpenCodeRateSampler {
          presentation: @escaping @Sendable () -> RunwayPresentation,
          prices: @escaping @Sendable () -> RunwayPriceSnapshot,
          refreshPrices: @escaping @Sendable () -> Void = {},
-         cadence: TimeInterval = 5) {
+         cadence: TimeInterval = 15) {
         self.store = store
         self.reader = reader
         self.clock = clock
@@ -185,7 +186,14 @@ actor OpenCodeRateSampler {
         while true {
             await cycle()
             if stopRequested { loopTask = nil; return }
-            try? await Task.sleep(nanoseconds: UInt64(cadence * 1_000_000_000))
+            let effectiveCadence: TimeInterval
+            if AppRuntime.isRunningTests {
+                effectiveCadence = cadence
+            } else {
+                let isActive = await MainActor.run { NSApp.isActive }
+                effectiveCadence = isActive ? cadence : max(cadence * 2, 30)
+            }
+            try? await Task.sleep(nanoseconds: UInt64(effectiveCadence * 1_000_000_000))
             if stopRequested { loopTask = nil; return }
         }
     }

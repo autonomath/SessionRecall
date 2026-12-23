@@ -4123,12 +4123,12 @@ enum HUDRunwayRequestBuilder {
     }
 }
 
-/// One shared 5s clock for every HUD limits panel. The collapsed bar and the
-/// expanded rows panel both drive their `clockNow` (and the runway refresh keyed
-/// off it) from this single publisher, so they wake the main run loop together
-/// on one timer source instead of two independent, phase-offset 5s timers.
+/// One shared 15s clock for every HUD limits panel. The collapsed bar and the
+/// expanded rows panel both drive their `clockNow` from this single publisher, so
+/// they wake the main run loop together on one calm timer source while keeping
+/// minute-resolution reset countdowns accurate.
 private enum HUDSharedClock {
-    static let fiveSecond = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
+    static let fiveSecond = Timer.publish(every: 15, on: .main, in: .common).autoconnect()
 }
 
 /// When Claude's model-scoped weekly window ("Current week (Fable)") earns a line in the
@@ -4630,6 +4630,10 @@ private struct HUDLimitsRowsPanel: View {
             }
         )
         .onReceive(Self.clockTimer) { clockNow = $0 }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            clockNow = Date()
+            Task { await refreshRunwaySnapshot() }
+        }
         .task(id: runwayRefreshConfigurationID) {
             await runRunwayRefreshLoop()
         }
@@ -5044,8 +5048,9 @@ private struct HUDLimitsRowsPanel: View {
     private func runRunwayRefreshLoop() async {
         while !Task.isCancelled {
             await refreshRunwaySnapshot()
+            let sleepSeconds: UInt64 = NSApp.isActive ? 15 : 30
             do {
-                try await Task.sleep(for: .seconds(5))
+                try await Task.sleep(for: .seconds(sleepSeconds))
             } catch {
                 return
             }
@@ -5245,15 +5250,41 @@ private struct HUDRunwayPresentationPopover: View {
 
 
 /// Drives the runway load-bar shimmer with a real 0.8s timer that only runs
-/// while a burning row is on screen. Scheduling and invalidating a `Timer`
-/// (rather than gating an always-on publisher) means an idle runway wakes the
-/// main run loop zero times; the wave resumes cleanly the moment a burn returns.
+/// while a burning row is on screen AND the app is active. Scheduling and
+/// invalidating a `Timer` (and pausing on app resign-active) means an idle or
+/// backgrounded runway wakes the main run loop zero times; the wave resumes
+/// cleanly the moment the app is active with a burn row.
 private final class RunwayShimmerTicker: ObservableObject {
     @Published private(set) var tick: Int = 0
     private var timer: Timer?
+    private var desiredActive: Bool = false
+    private var activeObserver: NSObjectProtocol?
+    private var resignObserver: NSObjectProtocol?
+
+    init() {
+        activeObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.syncTimerState()
+        }
+        resignObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.syncTimerState()
+        }
+    }
 
     func setActive(_ active: Bool) {
-        if active {
+        desiredActive = active
+        syncTimerState()
+    }
+
+    private func syncTimerState() {
+        if desiredActive && NSApp.isActive {
             guard timer == nil else { return }
             let timer = Timer(timeInterval: 0.8, repeats: true) { [weak self] _ in
                 guard let self else { return }
@@ -5267,7 +5298,11 @@ private final class RunwayShimmerTicker: ObservableObject {
         }
     }
 
-    deinit { timer?.invalidate() }
+    deinit {
+        timer?.invalidate()
+        if let activeObserver { NotificationCenter.default.removeObserver(activeObserver) }
+        if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
+    }
 }
 
 #if DEBUG

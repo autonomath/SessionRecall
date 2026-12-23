@@ -402,9 +402,9 @@ final class ClaudeSessionIndexer: ObservableObject, @unchecked Sendable {
                 onProgress: { processed, total in
                     self.publishAfterCurrentUpdate { [weak self] in
                         guard let self, self.isRefreshTokenCurrent(token) else { return }
-                        self.totalFiles = existingSessions.count + total
+                        self.totalFiles = total
                         self.hasEmptyDirectory = existingSessions.isEmpty && total == 0
-                        self.filesProcessed = existingSessions.count + processed
+                        self.filesProcessed = processed
                         if processed > 0 {
                             self.progressText = "Indexed \(processed)/\(total)"
                         }

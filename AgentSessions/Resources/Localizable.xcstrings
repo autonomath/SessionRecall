@@ -24486,40 +24486,6 @@
         }
       }
     },
-    "Show or hide Claude sessions (⌘2)": {
-      "comment": "Tooltip for the Claude source pill.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show or hide Claude sessions (⌘2)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "显示或隐藏 Claude 会话（⌘2）"
-          }
-        }
-      }
-    },
-    "Show or hide Codex sessions (⌘1)": {
-      "comment": "Tooltip for the Codex source pill.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show or hide Codex sessions (⌘1)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "显示或隐藏 Codex 会话（⌘1）"
-          }
-        }
-      }
-    },
     "Show or hide agents in the list": {
       "localizations": {
         "en": {

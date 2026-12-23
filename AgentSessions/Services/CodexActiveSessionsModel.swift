@@ -135,13 +135,13 @@ struct CodexActivePresence: Codable, Equatable, Sendable {
 @Observable
 @MainActor
 final class CodexActiveSessionsModel {
-    nonisolated static let defaultPollInterval: TimeInterval = 2
+    nonisolated static let defaultPollInterval: TimeInterval = 4
     nonisolated static let defaultStaleTTL: TimeInterval = 10
-    nonisolated static let backgroundPollInterval: TimeInterval = 15
-    nonisolated static let pinnedBackgroundPollInterval: TimeInterval = 3
-    nonisolated static let stablePinnedBackgroundPollInterval: TimeInterval = 5
-    nonisolated static let pinnedBackgroundITermProbeMinInterval: TimeInterval = 9
-    nonisolated static let pinnedBackgroundProcessProbeMinInterval: TimeInterval = 12
+    nonisolated static let backgroundPollInterval: TimeInterval = 45
+    nonisolated static let pinnedBackgroundPollInterval: TimeInterval = 10
+    nonisolated static let stablePinnedBackgroundPollInterval: TimeInterval = 20
+    nonisolated static let pinnedBackgroundITermProbeMinInterval: TimeInterval = 30
+    nonisolated static let pinnedBackgroundProcessProbeMinInterval: TimeInterval = 30
     nonisolated private static let stableBackoffActivationCycles: Int = 3
     nonisolated private static let codexInconclusiveTailActiveGraceWindow: TimeInterval = 6
     nonisolated private static let processProbeTimeout: TimeInterval = 0.75

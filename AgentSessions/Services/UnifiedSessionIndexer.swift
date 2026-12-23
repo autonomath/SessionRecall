@@ -583,10 +583,12 @@ final class UnifiedSessionIndexer: ObservableObject {
 
         var remaining: Int { max(0, workTotal - workProcessed) }
 
+        /// Percentage of this indexing run completed since it started (0...100),
+        /// rather than overall corpus coverage (which sits near 99% during incremental updates).
         var percent: Int? {
-            guard total > 0 else { return nil }
-            let clamped = min(max(indexed, 0), total)
-            return Int((Double(clamped) / Double(total)) * 100.0)
+            guard workTotal > 0 else { return nil }
+            let clamped = min(max(workProcessed, 0), workTotal)
+            return Int((Double(clamped) / Double(workTotal)) * 100.0)
         }
 
         /// True for an initial index build, resuming an incomplete index, enabling a new
@@ -887,13 +889,16 @@ final class UnifiedSessionIndexer: ObservableObject {
     /// redraws only the compact status banner, footer, and Settings views — never the
     /// full session table.
     let searchIndexingStatus: SearchIndexingStatusModel
-    private let backgroundNewSessionMonitorIntervalSeconds: UInt64 = 60
+    private let backgroundNewSessionMonitorIntervalSeconds: UInt64 = 15 * 60
     private let foregroundNewSessionMonitorIntervalSeconds: UInt64 = 5 * 60
-    private let backgroundMonitorRefreshMinimumIntervalSeconds: TimeInterval = 3 * 60
-    private let foregroundMonitorRefreshMinimumIntervalSeconds: TimeInterval = 10 * 60
-    private let openCodeForegroundMonitorRefreshMinimumIntervalSeconds: TimeInterval = 10
-    private let openCodeBackgroundMonitorRefreshMinimumIntervalSeconds: TimeInterval = 60
+    private let backgroundMonitorRefreshMinimumIntervalSeconds: TimeInterval = 15 * 60
+    private let foregroundMonitorRefreshMinimumIntervalSeconds: TimeInterval = 2 * 60
+    private let openCodeForegroundMonitorRefreshMinimumIntervalSeconds: TimeInterval = 30
+    private let openCodeBackgroundMonitorRefreshMinimumIntervalSeconds: TimeInterval = 5 * 60
+    private let interactiveCatchUpDefaultMinIntervalSeconds: TimeInterval = 20
     private var newSessionMonitorTask: Task<Void, Never>? = nil
+    private var interactiveCatchUpTask: Task<Void, Never>? = nil
+    private var lastInteractiveCatchUpAt: Date? = nil
 #if DEBUG
     private var newSessionMonitorStartCount: Int = 0
 #endif
@@ -1494,8 +1499,48 @@ final class UnifiedSessionIndexer: ObservableObject {
         updateFocusedSignatureBaseline(for: context.source, signature: initialSignature)
         refreshFocusedSession(context: context, trigger: .selection)
 
-        focusedSessionMonitorTask = Task.detached(priority: .utility) { [weak self, context] in
-            await self?.runFocusedSessionMonitorLoop(context: context)
+        if appIsActive {
+            focusedSessionMonitorTask = Task.detached(priority: .utility) { [weak self, context] in
+                await self?.runFocusedSessionMonitorLoop(context: context)
+            }
+        }
+    }
+
+    nonisolated static func shouldRunInteractiveCatchUp(lastRunAt: Date?,
+                                                        now: Date,
+                                                        minInterval: TimeInterval) -> Bool {
+        guard let lastRunAt else { return true }
+        return now.timeIntervalSince(lastRunAt) >= max(0, minInterval)
+    }
+
+    /// Runs a lightweight, debounced directory-stat check when the user brings SessionRecall
+    /// forward or starts searching, so newly created or updated sessions show up immediately
+    /// despite the long background polling pace. Unchanged sources do no refresh work.
+    @MainActor
+    func requestInteractiveCatchUpIfNeeded(reason: String,
+                                           minInterval: TimeInterval? = nil,
+                                           now: Date = Date()) {
+        guard !AppRuntime.isRunningTests else { return }
+        guard hasInitializedNewSessionMonitorBaseline else { return }
+        guard interactiveCatchUpTask == nil else { return }
+        let effectiveMinInterval = minInterval ?? interactiveCatchUpDefaultMinIntervalSeconds
+        guard Self.shouldRunInteractiveCatchUp(lastRunAt: lastInteractiveCatchUpAt,
+                                               now: now,
+                                               minInterval: effectiveMinInterval) else { return }
+        lastInteractiveCatchUpAt = now
+        interactiveCatchUpTask = Task.detached(priority: .utility) { [weak self] in
+            defer {
+                Task { @MainActor [weak self] in
+                    self?.interactiveCatchUpTask = nil
+                }
+            }
+            guard let self else { return }
+            await TranscriptScrollSignal.shared.waitUntilQuiet()
+            guard !Task.isCancelled else { return }
+            _ = await self.checkForNewSessions(bypassMonitorMinimumInterval: true,
+                                               refreshReason: "interactive-catchup-\(reason)")
+            guard !Task.isCancelled else { return }
+            await self.kickDueSearchIngestRetries()
         }
     }
 
@@ -1528,6 +1573,8 @@ final class UnifiedSessionIndexer: ObservableObject {
                 }
             }
 
+            requestInteractiveCatchUpIfNeeded(reason: "app-activated")
+
             if let context = focusedSessionContext,
                Self.supportsFocusedSessionMonitoring(source: context.source) {
                 focusedSessionMonitorTask?.cancel()
@@ -1536,13 +1583,12 @@ final class UnifiedSessionIndexer: ObservableObject {
                 }
             }
         } else {
-            if focusedSessionMonitorTask == nil,
-               let context = focusedSessionContext,
-               Self.supportsFocusedSessionMonitoring(source: context.source) {
-                focusedSessionMonitorTask = Task.detached(priority: .utility) { [weak self, context] in
-                    await self?.runFocusedSessionMonitorLoop(context: context)
-                }
-            }
+            // Stop polling the selected transcript while the app is in the background;
+            // returning to the foreground immediately checks and resumes it.
+            focusedSessionMonitorTask?.cancel()
+            focusedSessionMonitorTask = nil
+            interactiveCatchUpTask?.cancel()
+            interactiveCatchUpTask = nil
         }
     }
 
@@ -1578,11 +1624,10 @@ final class UnifiedSessionIndexer: ObservableObject {
         var lastFullScanCompletedAt = monitorClock.now
         while !Task.isCancelled {
             let tickSeconds = await MainActor.run { [weak self] () -> UInt64 in
-                guard let self else { return 30 }
-                // OpenCode's small DB/WAL stat check keeps Quota Meter current without
-                // walking the Codex/Claude directory trees on the live cadence. In the
-                // background its refresh is capped at once a minute, so wake less often.
-                return self.appIsActive ? 10 : 30
+                guard let self else { return 120 }
+                // OpenCode's small DB/WAL stat check and due search-ingest retries run on
+                // a relaxed cadence so backgrounded sessions don't wake the app constantly.
+                return self.appIsActive ? 30 : 120
             }
             try? await Task.sleep(nanoseconds: tickSeconds * 1_000_000_000)
             if Task.isCancelled { break }
@@ -1622,9 +1667,18 @@ final class UnifiedSessionIndexer: ObservableObject {
     }
 
     @MainActor
+    func debugFocusedSessionMonitorIsRunning() -> Bool {
+        focusedSessionMonitorTask != nil
+    }
+
+    @MainActor
     func debugCancelNewSessionMonitor() {
         newSessionMonitorTask?.cancel()
         newSessionMonitorTask = nil
+        focusedSessionMonitorTask?.cancel()
+        focusedSessionMonitorTask = nil
+        interactiveCatchUpTask?.cancel()
+        interactiveCatchUpTask = nil
     }
 #endif
 
@@ -1672,7 +1726,9 @@ final class UnifiedSessionIndexer: ObservableObject {
     }
 
     @discardableResult
-    private func checkForNewSessions(establishBaselineIfNeeded: Bool = false) async -> Bool {
+    private func checkForNewSessions(establishBaselineIfNeeded: Bool = false,
+                                     bypassMonitorMinimumInterval: Bool = false,
+                                     refreshReason: String = "directory-snapshot-delta") async -> Bool {
         guard !TranscriptScrollSignal.shared.isScrolling else { return false }
         let codexSnapshot = detectCodexDirectorySnapshot()
         guard !TranscriptScrollSignal.shared.isScrolling else { return false }
@@ -1710,13 +1766,21 @@ final class UnifiedSessionIndexer: ObservableObject {
             }
 
             self.processSnapshotDelta(source: .codex, snapshot: codexSnapshot,
-                                      lastSnapshot: &self.lastSeenCodexSnapshot)
+                                      lastSnapshot: &self.lastSeenCodexSnapshot,
+                                      bypassMonitorMinimumInterval: bypassMonitorMinimumInterval,
+                                      refreshReason: refreshReason)
             self.processSnapshotDelta(source: .claude, snapshot: claudeSnapshot,
-                                      lastSnapshot: &self.lastSeenClaudeSnapshot)
+                                      lastSnapshot: &self.lastSeenClaudeSnapshot,
+                                      bypassMonitorMinimumInterval: bypassMonitorMinimumInterval,
+                                      refreshReason: refreshReason)
             self.processSnapshotDelta(source: .opencode, snapshot: openCodeSnapshot,
-                                      lastSnapshot: &self.lastSeenOpenCodeSnapshot)
+                                      lastSnapshot: &self.lastSeenOpenCodeSnapshot,
+                                      bypassMonitorMinimumInterval: bypassMonitorMinimumInterval,
+                                      refreshReason: refreshReason)
             self.processSnapshotDelta(source: .antigravity, snapshot: antigravitySnapshot,
-                                      lastSnapshot: &self.lastSeenAntigravitySummarySnapshot)
+                                      lastSnapshot: &self.lastSeenAntigravitySummarySnapshot,
+                                      bypassMonitorMinimumInterval: bypassMonitorMinimumInterval,
+                                      refreshReason: refreshReason)
             return true
         }
     }
@@ -1724,13 +1788,19 @@ final class UnifiedSessionIndexer: ObservableObject {
     @MainActor
     private func processSnapshotDelta(source: SessionSource,
                                       snapshot: DirectorySignatureSnapshot,
-                                      lastSnapshot: inout DirectorySignatureSnapshot?) {
+                                      lastSnapshot: inout DirectorySignatureSnapshot?,
+                                      bypassMonitorMinimumInterval: Bool = false,
+                                      refreshReason: String = "directory-snapshot-delta") {
+        let now = Date()
         if snapshot != lastSnapshot {
             lastSnapshot = snapshot
             if snapshot.fileCount > 0 {
-                if self.shouldTriggerMonitorRefresh(source: source, now: Date()) {
+                if bypassMonitorMinimumInterval || self.shouldTriggerMonitorRefresh(source: source, now: now) {
+                    if bypassMonitorMinimumInterval {
+                        self.lastMonitorRefreshBySource[source] = now
+                    }
                     self.pendingMonitorRefreshSnapshotBySource[source] = snapshot
-                    self.requestProviderRefresh(source: source, reason: "directory-snapshot-delta", trigger: .monitor)
+                    self.requestProviderRefresh(source: source, reason: refreshReason, trigger: .monitor)
                 } else {
                     self.pendingMonitorRefreshSnapshotBySource[source] = snapshot
                 }
@@ -1738,8 +1808,11 @@ final class UnifiedSessionIndexer: ObservableObject {
                 self.pendingMonitorRefreshSnapshotBySource[source] = nil
             }
         } else if self.pendingMonitorRefreshSnapshotBySource[source] != nil {
-            if self.shouldTriggerMonitorRefresh(source: source, now: Date()) {
-                self.requestProviderRefresh(source: source, reason: "directory-snapshot-delta", trigger: .monitor)
+            if bypassMonitorMinimumInterval || self.shouldTriggerMonitorRefresh(source: source, now: now) {
+                if bypassMonitorMinimumInterval {
+                    self.lastMonitorRefreshBySource[source] = now
+                }
+                self.requestProviderRefresh(source: source, reason: refreshReason, trigger: .monitor)
             }
         }
     }
@@ -3343,6 +3416,7 @@ final class UnifiedSessionIndexer: ObservableObject {
         analyticsBuildTask?.cancel()
         newSessionMonitorTask?.cancel()
         focusedSessionMonitorTask?.cancel()
+        interactiveCatchUpTask?.cancel()
         let coordinator = searchIngestCoordinator
         Task { await coordinator.cancelAll() }
     }

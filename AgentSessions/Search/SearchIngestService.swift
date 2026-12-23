@@ -279,13 +279,14 @@ actor SearchIngestService {
 #endif
 
     /// Re-ingest cooldown tiers: a changed-but-quiet file is re-ingested at most
-    /// this often. Big files cost a full parse to refresh a 48k-char sampled
-    /// text — throttle hard; the deep-scan tier covers staleness in between.
+    /// this often. Active conversations are already searched live from disk by
+    /// `SearchCoordinator`, so background re-indexing does not need to chase every
+    /// edit while a chat is in flight.
     static func reingestCooldown(forFileSize size: Int64) -> TimeInterval {
         switch size {
-        case ..<2_000_000:    return 0           // small: quiet gate alone suffices
-        case ..<20_000_000:   return 15 * 60     // medium: 15 min
-        default:              return 45 * 60     // large: 45 min
+        case ..<2_000_000:    return 15 * 60     // small: 15 min
+        case ..<20_000_000:   return 30 * 60     // medium: 30 min
+        default:              return 60 * 60     // large: 60 min
         }
     }
 
@@ -314,7 +315,7 @@ actor SearchIngestService {
                 identitySnapshot: IdentitySnapshot? = nil,
                 yieldNanoseconds: UInt64 = 40_000_000,
                 toolIOOldBytesCap: Int64 = FeatureFlags.toolIOIndexOldBytesCap,
-                quietSeconds: TimeInterval = 120,
+                quietSeconds: TimeInterval = 10 * 60,
                 reingestCooldownOverride: TimeInterval? = nil,
                 livePathAuthority: LivePathAuthority = .notApplicable,
                 onProgress: (@Sendable (LiveProgress) -> Void)? = nil) async throws -> Progress {
@@ -501,6 +502,7 @@ actor SearchIngestService {
             // identity must not force that identity's current siblings to rescan.
             let needsMigration = file.sessionID.map { requiredMigration.sessionIDs.contains($0) }
                 ?? requiredMigration.paths.contains(file.path)
+            var needsToolIOBackfill = false
             if !needsMigration, isCurrent, searchIsReady {
                 // toolIO readiness is only a requirement for files that would actually
                 // receive a toolIO row. A file whose refTS is older than the toolIO
@@ -524,6 +526,7 @@ actor SearchIngestService {
                 if !toolIOEnabled || toolIOIsReady || outsideToolIOWindow {
                     return .alreadyReady
                 }
+                needsToolIOBackfill = true
             }
 
             // Quiet-period gate: actively-appending session files (an agent still
@@ -554,7 +557,7 @@ actor SearchIngestService {
                     && updatedAtBySessionID[$0] != nil
             }
                 ?? (indexedByPath[file.path] != nil || searchReadyPaths.contains(file.path))
-            if hasExistingRow, !needsMigration {
+            if hasExistingRow, !needsMigration, !needsToolIOBackfill {
                 // Clamp to zero: a future mtime (clock skew, or a test/fixture that
                 // deliberately sets mtime slightly ahead of "now") is "as hot as it
                 // gets", not exempt from the gate via a spuriously-negative age.

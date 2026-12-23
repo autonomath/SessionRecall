@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## SessionRecall 1.5.6 - 2026-12-23
+
+- Dramatically reduced idle and background CPU usage by pacing background session syncs to 15 minutes (OpenCode to 5 minutes), raising search re-ingest quiet and cooldown windows for already-indexed active chats (10 minutes quiet, 15–60 minutes cooldown while search continues scanning live edits directly from disk), pausing focused-transcript polling in the background, and throttling legacy Codex internal-ID backfill from 15 seconds to 6 hours.
+- Added a debounced on-focus and on-search delta catch-up check so newly created or updated sessions appear right away when you switch back to SessionRecall or open Search.
+- Paced background live-presence polling, iTerm2/process probes (with bridged cache TTL), Quota Meter runway/rate refresh loops (15s active / 30s background), and HUD clock redraws (15s), and paused the 0.8s runway shimmer timer whenever SessionRecall is in the background.
+- Fixed incremental sync and search-indexing progress counts to measure only the current run (`0/N (0%)` → `N/N (100%)`) instead of adding already-hydrated or already-indexed sessions (eliminating `Syncing updates 7,735/7,735 (100%)…` and stuck `99%` progress during small updates).
+- Collapsed multi-agent toolbar filter pills into a single compact `Agents ⌄` dropdown pill by default (showing the selected agent name or `Agents X/Y ⌄` when filtered, with a one-click All Agents reset), giving the search field much more horizontal room.
+
 ## SessionRecall 1.5.5 - 2026-12-22
 
 - Added live background search-indexing progress visibility: a compact dismissible progress banner at the top of the session list during initial or bulk indexing, live progress counts in the footer (`Indexing search X/Y (Z%)…` and `N still indexing`), an active `Indexing (N left)` indicator in the search filter bar, live progress and coverage polling in Settings → Search, and clearer initial-scan messaging in first-run setup.

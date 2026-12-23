@@ -179,15 +179,15 @@ enum UnifiedSessionListEmptyStatePolicy {
 
 enum SearchIndexingDisplayPolicy {
     static func footerStatusText(for progress: UnifiedSessionIndexer.SearchIndexingProgress) -> String {
-        if progress.total > 0 {
+        if progress.workTotal > 0 {
             if let percent = progress.percent {
                 return String(
-                    localized: "Indexing search \(progress.indexed)/\(progress.total) (\(percent)%)…",
+                    localized: "Indexing search \(progress.workProcessed)/\(progress.workTotal) (\(percent)%)…",
                     comment: "Footer progress while indexing sessions for full-text search."
                 )
             }
             return String(
-                localized: "Indexing search \(progress.indexed)/\(progress.total)…",
+                localized: "Indexing search \(progress.workProcessed)/\(progress.workTotal)…",
                 comment: "Footer progress while indexing sessions for full-text search without a percentage."
             )
         }
@@ -198,15 +198,15 @@ enum SearchIndexingDisplayPolicy {
     }
 
     static func bannerCountText(for progress: UnifiedSessionIndexer.SearchIndexingProgress) -> String? {
-        guard progress.total > 0 else { return nil }
+        guard progress.workTotal > 0 else { return nil }
         if let percent = progress.percent {
             return String(
-                localized: "\(progress.indexed) of \(progress.total) (\(percent)%)",
+                localized: "\(progress.workProcessed) of \(progress.workTotal) (\(percent)%)",
                 comment: "Banner progress count while indexing sessions for search."
             )
         }
         return String(
-            localized: "\(progress.indexed) of \(progress.total)",
+            localized: "\(progress.workProcessed) of \(progress.workTotal)",
             comment: "Banner progress count while indexing sessions for search without a percentage."
         )
     }
@@ -4387,6 +4387,9 @@ struct UnifiedSessionsView: View {
     private func runSessionSearch(deepScan: Bool, preserveResultsUntilRefreshPublishes: Bool = false) {
         let q = unified.queryDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { searchCoordinator.clear(); return }
+        if !preserveResultsUntilRefreshPublishes {
+            unified.requestInteractiveCatchUpIfNeeded(reason: "search-query")
+        }
         let filters = Filters(query: q,
                               dateFrom: unified.dateFrom,
                               dateTo: unified.dateTo,
@@ -4567,27 +4570,67 @@ struct AgentToolbarSpec: Identifiable {
     let shortcut: KeyEquivalent?
 }
 
-/// Overflow control shown in place of the individual agent pills once the
-/// toolbar gets crowded (more than four agents enabled). Styled as a pill
-/// identical to `AgentTabToggle` — with a chevron to signal it expands — so it
-/// reads as "the other agent pills, collapsed into one." Each menu row toggles
-/// that agent's inclusion; the ⌘ shortcuts are handled by hidden buttons.
+/// Compact dropdown pill that holds all enabled agent filters in one control
+/// instead of spreading individual agent pills across the search row. Shows
+/// "Agents" when all enabled agents are active, the single agent name when
+/// narrowed to one, or "Agents N/M" when narrowed to a subset. Keyboard
+/// shortcuts (⌘1–⌘9) remain registered once in `SessionListToolbarRow`.
 private struct AgentOverflowMenu: View {
     let specs: [AgentToolbarSpec]
+    var isMonochrome: Bool = false
+
+    private var activeSpecs: [AgentToolbarSpec] {
+        specs.filter { $0.isOn.wrappedValue }
+    }
+
+    private var isFiltered: Bool {
+        activeSpecs.count < specs.count
+    }
+
+    private var singleActiveSpec: AgentToolbarSpec? {
+        isFiltered && activeSpecs.count == 1 ? activeSpecs.first : nil
+    }
+
+    private var labelTint: Color {
+        guard isFiltered else { return .primary }
+        if isMonochrome { return .primary }
+        return singleActiveSpec?.color ?? UnifiedSessionsStyle.selectionAccent
+    }
+
+    private var strokeColor: Color {
+        guard isFiltered else { return UnifiedSessionsStyle.agentPillStroke }
+        return labelTint.opacity(0.55)
+    }
 
     var body: some View {
         Menu {
+            if isFiltered {
+                Button("All Agents") {
+                    for spec in specs where !spec.isOn.wrappedValue {
+                        spec.isOn.wrappedValue = true
+                    }
+                }
+                Divider()
+            }
             ForEach(specs) { spec in
-                Toggle(isOn: spec.isOn) { Text(spec.title) }
+                Toggle(isOn: spec.isOn) { Text(verbatim: spec.title) }
             }
         } label: {
             HStack(spacing: 4) {
-                Text("Agents")
+                if let single = singleActiveSpec {
+                    Text(verbatim: single.title)
+                } else if isFiltered {
+                    Text("Agents")
+                    Text(verbatim: "\(activeSpecs.count)/\(specs.count)")
+                        .monospacedDigit()
+                } else {
+                    Text("Agents")
+                }
                 Image(systemName: "chevron.down")
                     .font(.system(size: 9, weight: .semibold))
             }
-            .foregroundStyle(.primary)
-            .agentPillSurface()
+            .foregroundStyle(labelTint)
+            .agentPillSurface(strokeColor: strokeColor)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -4603,6 +4646,7 @@ private struct AgentOverflowMenu: View {
 private struct AgentPillSurface: ViewModifier {
     var horizontalPadding: CGFloat = 8
     var verticalPadding: CGFloat = 4
+    var strokeColor: Color = UnifiedSessionsStyle.agentPillStroke
 
     func body(content: Content) -> some View {
         content
@@ -4615,15 +4659,19 @@ private struct AgentPillSurface: ViewModifier {
             )
             .overlay(
                 Capsule(style: .continuous)
-                    .stroke(UnifiedSessionsStyle.agentPillStroke, lineWidth: 1)
+                    .stroke(strokeColor, lineWidth: 1)
             )
             .contentShape(Rectangle())
     }
 }
 
 private extension View {
-    func agentPillSurface(horizontal: CGFloat = 8, vertical: CGFloat = 4) -> some View {
-        modifier(AgentPillSurface(horizontalPadding: horizontal, verticalPadding: vertical))
+    func agentPillSurface(horizontal: CGFloat = 8,
+                          vertical: CGFloat = 4,
+                          strokeColor: Color = UnifiedSessionsStyle.agentPillStroke) -> some View {
+        modifier(AgentPillSurface(horizontalPadding: horizontal,
+                                  verticalPadding: vertical,
+                                  strokeColor: strokeColor))
     }
 }
 
@@ -5777,10 +5825,10 @@ private struct SearchIndexingBannerContainer: View {
                         .accessibilityLabel(Text("Hide indexing banner",
                                                  comment: "Accessibility label for dismissing the search indexing progress banner."))
                     }
-                    if status.progress.total > 0 {
+                    if status.progress.workTotal > 0 {
                         ProgressView(
-                            value: Double(min(status.progress.indexed, status.progress.total)),
-                            total: Double(max(status.progress.total, 1))
+                            value: Double(min(status.progress.workProcessed, status.progress.workTotal)),
+                            total: Double(max(status.progress.workTotal, 1))
                         )
                         .progressViewStyle(.linear)
                         .controlSize(.mini)
@@ -6606,6 +6654,7 @@ private struct UnifiedSearchFiltersView: View {
 
     private func requestSearchFocus() {
         focusRequestToken &+= 1
+        unified.requestInteractiveCatchUpIfNeeded(reason: "search-focus")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
             searchFocus = .field
         }
@@ -6718,9 +6767,8 @@ struct SessionListFilterModel {
 /// How much of the filter cluster stays visible. The row picks the first tier
 /// that fits before the divider.
 enum SessionFilterTier: CaseIterable {
-    /// Live, hierarchy (+ collapse/expand), agent pills.
-    case regular
-    /// Same, with every agent in one Agents menu.
+    /// Live, hierarchy (+ collapse/expand), and a single compact Agents pill
+    /// (or the sole agent pill when only one agent is enabled).
     case compact
     /// One Filters menu holding all of the above. Sized so the row still fits
     /// above the narrowest macOS 26 list pane with a project filter active.
@@ -6784,7 +6832,6 @@ struct SessionListToolbarRow: View {
     var body: some View {
         HStack(spacing: LayoutTokens.sm) {
             ViewThatFits(in: .horizontal) {
-                SessionFilterCluster(model: filters, tier: .regular)
                 SessionFilterCluster(model: filters, tier: .compact)
                 SessionFilterCluster(model: filters, tier: .minimal)
             }
@@ -6908,29 +6955,12 @@ private struct SessionFilterCluster: View {
                     }
                 }
 
-                if tier == .compact {
-                    AgentOverflowMenu(specs: model.allAgents)
-                } else {
-                    HStack(spacing: LayoutTokens.xs) {
-                        ForEach(model.pinnedAgents) { spec in
-                            AgentTabToggle(title: spec.title, color: spec.color,
-                                           isMonochrome: model.isMonochrome, isOn: spec.isOn)
-                                .help(spec.id == SessionSource.claude.rawValue
-                                      ? "Show or hide Claude sessions (⌘2)"
-                                      : "Show or hide Codex sessions (⌘1)")
-                        }
-                        // Same crowding rule as the classic toolbar: past four agents
-                        // the non-pinned ones collapse into the Agents menu.
-                        if model.allAgents.count > 4 {
-                            AgentOverflowMenu(specs: model.otherAgents)
-                        } else {
-                            ForEach(model.otherAgents) { spec in
-                                AgentTabToggle(title: spec.title, color: spec.color,
-                                               isMonochrome: model.isMonochrome, isOn: spec.isOn)
-                                    .help("Show or hide \(spec.title) sessions in the list")
-                            }
-                        }
-                    }
+                if model.allAgents.count > 1 {
+                    AgentOverflowMenu(specs: model.allAgents, isMonochrome: model.isMonochrome)
+                } else if let only = model.allAgents.first {
+                    AgentTabToggle(title: only.title, color: only.color,
+                                   isMonochrome: model.isMonochrome, isOn: only.isOn)
+                        .help("Show or hide \(only.title) sessions in the list")
                 }
                 UnhideProjectsMenu(roots: model.hiddenProjectRoots)
             }

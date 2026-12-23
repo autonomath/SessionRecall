@@ -248,7 +248,7 @@ final class SessionIndexer: ObservableObject {
     private static let codexInternalIDBackfillCursorKey = "CodexInternalIDBackfillCursor"
     private static let codexInternalIDBackfillLastRunAtKey = "CodexInternalIDBackfillLastRunAt"
     private static let codexInternalIDBackfillBatchSize = 50
-    private static let codexInternalIDBackfillMinInterval: TimeInterval = 15
+    private static let codexInternalIDBackfillMinInterval: TimeInterval = 6 * 3600
 
     init(columnVisibility: ColumnVisibilityStore = ColumnVisibilityStore()) {
         self.columnVisibility = columnVisibility
@@ -1169,8 +1169,8 @@ final class SessionIndexer: ObservableObject {
                         of: self.loadedTranscriptToCarry(),
                         into: SessionArchiveManager.shared.mergePinnedArchiveFallbacks(into: hydratedSnapshot, source: .codex))
                     self.scheduleCodexInternalSessionIDBackfillIfNeeded(in: self.allSessions)
-                    self.totalFiles = existingSessions.count
-                    self.filesProcessed = existingSessions.count
+                    self.totalFiles = 0
+                    self.filesProcessed = 0
                     self.progressText = "Scanning for updates…"
                     self.launchPhase = .scanning
                 }
@@ -1257,7 +1257,8 @@ final class SessionIndexer: ObservableObject {
             let sortedFiles = changedOrNewFiles.sorted { ($0.lastPathComponent) > ($1.lastPathComponent) }
             await MainActor.run {
                 guard self.refreshToken == token else { return }
-                self.totalFiles = existingSessions.count + sortedFiles.count
+                self.totalFiles = sortedFiles.count
+                self.filesProcessed = 0
                 self.hasEmptyDirectory = foundIsEmpty
                 if !presentedHydration {
                     self.progressText = "Scanning \(sortedFiles.count) changed files..."
@@ -1282,9 +1283,9 @@ final class SessionIndexer: ObservableObject {
                         Task { @MainActor in
                             await Task.yield()
                             guard self.refreshToken == token else { return }
-                            self.filesProcessed = existingSessions.count + processed
+                            self.filesProcessed = processed
                             if processed > 0 {
-                                self.progressText = "Indexed \(self.filesProcessed)/\(self.totalFiles)"
+                                self.progressText = "Indexed \(processed)/\(self.totalFiles)"
                             }
                         }
                     }
@@ -1493,7 +1494,9 @@ final class SessionIndexer: ObservableObject {
                 // Ensure final progress update is shown
                 if FeatureFlags.throttleIndexingUIUpdates {
                     self.filesProcessed = self.totalFiles
-                    self.progressText = "Indexed \(self.totalFiles)/\(self.totalFiles)"
+                    if self.totalFiles > 0 {
+                        self.progressText = "Indexed \(self.totalFiles)/\(self.totalFiles)"
+                    }
                 }
                 self.scheduleSideChatRefresh(token: token, sessionsRoot: root)
 

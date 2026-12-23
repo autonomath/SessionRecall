@@ -167,6 +167,40 @@ final class SessionListToolbarLayoutTests: XCTestCase {
         XCTAssertLessThan(top, LayoutTokens.xl)
     }
 
+    @MainActor
+    func testFourEnabledAgentsCollapseToSingleCompactAgentsControl() {
+        func makeHeader(agentCount: Int) -> SessionListHeader {
+            let unified = UnifiedSessionIndexer(catalog: SessionProviderCatalog())
+            func spec(_ title: String) -> AgentToolbarSpec {
+                AgentToolbarSpec(id: title, title: title, color: .gray, isOn: .constant(true), shortcut: nil)
+            }
+            let names = ["Codex", "Claude", "Antigravity", "OpenCode"].prefix(agentCount)
+            let specs = names.map(spec)
+            let model = SessionListFilterModel(
+                liveOnly: .constant(false),
+                liveFeatureEnabled: true,
+                hierarchy: .constant(false),
+                isHierarchyBrowsing: false,
+                folding: .constant(.standard),
+                hasGroups: false,
+                pinnedAgents: Array(specs.prefix(2)),
+                otherAgents: Array(specs.dropFirst(2)),
+                isMonochrome: false,
+                hiddenProjectRoots: []
+            )
+            return SessionListHeader(unified: unified,
+                                     search: SearchCoordinator(store: ToolbarTestSearchStore()),
+                                     focus: WindowFocusCoordinator(),
+                                     searchState: UnifiedSearchState(),
+                                     filters: model, scope: SessionScope(), runSearch: { _ in })
+        }
+
+        let twoAgentsWidth = measure(controlRow(for: makeHeader(agentCount: 2)), width: .infinity).width
+        let fourAgentsWidth = measure(controlRow(for: makeHeader(agentCount: 4)), width: .infinity).width
+        XCTAssertEqual(fourAgentsWidth, twoAgentsWidth, accuracy: 1,
+                       "Multiple enabled agents should share the same single compact Agents pill instead of expanding horizontally")
+    }
+
     func testSearchPlaceholderIsTranslated() throws {
         let catalog = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("AgentSessions/Resources/Localizable.xcstrings")

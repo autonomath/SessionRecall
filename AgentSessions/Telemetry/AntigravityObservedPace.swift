@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 import OSLog
@@ -173,7 +174,8 @@ final class AntigravityPaceStore {
             while !Task.isCancelled {
                 guard let self else { return }
                 await self.poll()
-                try? await Task.sleep(for: .seconds(5))
+                let sleepSeconds: UInt64 = NSApp.isActive ? 15 : 30
+                try? await Task.sleep(for: .seconds(sleepSeconds))
             }
         }
     }

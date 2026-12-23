@@ -420,6 +420,43 @@ final class SessionProviderCatalogTests: XCTestCase {
                        "activation edges must not restart and reset the monitor cadence")
     }
 
+    func testShouldRunInteractiveCatchUpDebouncesWithinWindow() {
+        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+        XCTAssertTrue(UnifiedSessionIndexer.shouldRunInteractiveCatchUp(lastRunAt: nil, now: t0, minInterval: 20))
+        XCTAssertFalse(UnifiedSessionIndexer.shouldRunInteractiveCatchUp(lastRunAt: t0, now: t0.addingTimeInterval(19.9), minInterval: 20))
+        XCTAssertTrue(UnifiedSessionIndexer.shouldRunInteractiveCatchUp(lastRunAt: t0, now: t0.addingTimeInterval(20), minInterval: 20))
+        XCTAssertTrue(UnifiedSessionIndexer.shouldRunInteractiveCatchUp(lastRunAt: t0, now: t0.addingTimeInterval(60), minInterval: 20))
+    }
+
+    func testFocusedSessionMonitorStopsWhenAppInactiveAndResumesWhenActive() {
+        let unified = UnifiedSessionIndexer(handles: FakeProviderHandles.allReady())
+        defer { unified.debugCancelNewSessionMonitor() }
+
+        let session = Session(
+            id: "codex-focused-test",
+            source: .codex,
+            startTime: Date(),
+            endTime: Date(),
+            model: "gpt-5",
+            filePath: "/tmp/nonexistent-codex-focused-test.jsonl",
+            eventCount: 1,
+            events: []
+        )
+
+        unified.setAppActive(false)
+        unified.setFocusedSession(session)
+        XCTAssertFalse(unified.debugFocusedSessionMonitorIsRunning(),
+                       "focused transcript monitor must not poll while app is in background")
+
+        unified.setAppActive(true)
+        XCTAssertTrue(unified.debugFocusedSessionMonitorIsRunning(),
+                      "focused transcript monitor should resume when app becomes active")
+
+        unified.setAppActive(false)
+        XCTAssertFalse(unified.debugFocusedSessionMonitorIsRunning(),
+                       "focused transcript monitor must cancel when app resigns active")
+    }
+
     /// Runs the main run loop for `seconds` so every queued Combine delivery, debounced
     /// recompute and `publishAfterCurrentUpdate` hop lands before the next assertion.
     private func drain(seconds: TimeInterval) {
