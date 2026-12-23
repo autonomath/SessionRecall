@@ -55,6 +55,36 @@ enum UnifiedTableSelectionPolicy {
         guard !datasetChurning else { return false }
         return !(hierarchyBrowsing && refreshBusy && hasUserManuallySelected)
     }
+
+    /// Computes the automatic default selection for the session list.
+    /// - When nothing is selected and the user has not manually selected/cleared a row,
+    ///   selects `firstRowID`.
+    /// - While initial launch is still settling (`isInitialLaunchSettling`) and the user
+    ///   is browsing newest-first without an active search, promotes an automatic selection
+    ///   to `firstRowID` so slower providers or incremental launch scans replace an older
+    ///   early-finishing provider's row with the actual latest conversation.
+    /// - Never overrides a manual selection, a search result, a custom sort order, or any
+    ///   selection after initial launch has settled.
+    static func defaultSelectionCandidate(
+        currentSelectionID: String?,
+        firstRowID: String?,
+        hasUserManuallySelected: Bool,
+        isInitialLaunchSettling: Bool,
+        isSearching: Bool,
+        isSortedByLatestFirst: Bool
+    ) -> String? {
+        guard !hasUserManuallySelected, let firstRowID else { return nil }
+        if currentSelectionID == nil {
+            return firstRowID
+        }
+        guard isInitialLaunchSettling,
+              !isSearching,
+              isSortedByLatestFirst,
+              currentSelectionID != firstRowID else {
+            return nil
+        }
+        return firstRowID
+    }
 }
 
 enum SearchFieldKeyboardPolicy {
@@ -572,6 +602,7 @@ struct UnifiedSessionsView: View {
         // value; a mismatch means a newer trigger has since started/finished and
         // this stale result must be dropped (superseded, never interleaved).
         @State private var rowsRebuildGeneration: Int = 0
+        @State private var appliedRowsRebuildGeneration: Int = 0
 	// Bumped whenever cachedRows is reassigned as a *wholesale reorder* (same id-set,
 	// different order — i.e. a sort). Feeding this into the Table's .id() forces SwiftUI
 	// to REBUILD the table (O(n)) instead of DIFFING the reorder, whose move-computation
@@ -621,6 +652,7 @@ struct UnifiedSessionsView: View {
 	    @State private var scrollToSelectionToken: Int = 0
     @State private var hasEverHadSessions: Bool = false
     @State private var hasUserManuallySelected: Bool = false
+    @State private var hasSettledInitialLaunchSelection: Bool = false
     @State private var showAgentEnablementNotice: Bool = false
     @State private var hiddenProjectNotice: ProjectSelection?
     @State private var isWindowKey: Bool = false
@@ -1131,6 +1163,11 @@ struct UnifiedSessionsView: View {
 	        .onReceive(unified.$launchState) { state in
 	            if state.isAudienceReady {
 	                topSlotAudienceReady = true
+	            }
+	            if state.isInitialSessionsSettled, !hasSettledInitialLaunchSelection {
+	                DispatchQueue.main.async {
+	                    settleInitialLaunchSelectionIfReady()
+	                }
 	            }
 	        }
 	    }
@@ -2829,11 +2866,50 @@ struct UnifiedSessionsView: View {
 	        }
 	    }
 
+	    private var isRowsRebuildInFlight: Bool {
+	        appliedRowsRebuildGeneration != rowsRebuildGeneration
+	    }
+
+	    private var isSearchingForDefaultSelection: Bool {
+	        !unified.queryDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+	            || searchCoordinator.isRunning
+	    }
+
+	    private var isSortedByLatestFirst: Bool {
+	        unified.sortDescriptor == .init(key: .modified, ascending: false)
+	    }
+
 	    @MainActor
 	    private func ensureDefaultSelectionIfNeeded() {
-	        guard selection == nil, !hasUserManuallySelected else { return }
 	        guard let first = cachedRows.first else { return }
-	        setActiveSelection(first.id, source: first.source, userInitiated: false)
+	        guard let candidateID = UnifiedTableSelectionPolicy.defaultSelectionCandidate(
+	            currentSelectionID: selection,
+	            firstRowID: first.id,
+	            hasUserManuallySelected: hasUserManuallySelected,
+	            isInitialLaunchSettling: !hasSettledInitialLaunchSelection,
+	            isSearching: isSearchingForDefaultSelection,
+	            isSortedByLatestFirst: isSortedByLatestFirst
+	        ), candidateID == first.id else { return }
+
+	        let applySelection = {
+	            setActiveSelection(first.id, source: first.source, userInitiated: false)
+	        }
+	        // If the user focused search (e.g. via ⌃⌥⌘R or ⌥⌘F) while launch was still
+	        // settling, promote the background transcript without stealing search focus.
+	        if focusCoordinator.activeFocus == .sessionSearch {
+	            withPreservedSearchFocus(applySelection)
+	        } else {
+	            applySelection()
+	        }
+	    }
+
+	    @MainActor
+	    private func settleInitialLaunchSelectionIfReady() {
+	        guard !hasSettledInitialLaunchSelection else { return }
+	        guard !isRowsRebuildInFlight else { return }
+	        guard unified.launchState.isInitialSessionsSettled else { return }
+	        ensureDefaultSelectionIfNeeded()
+	        hasSettledInitialLaunchSelection = true
 	    }
 
 	    @MainActor
@@ -3354,6 +3430,9 @@ struct UnifiedSessionsView: View {
             }
 
             ensureDefaultSelectionIfNeeded()
+            if output != nil {
+                settleInitialLaunchSelectionIfReady()
+            }
             refreshSelectionSourceFromCachedRows()
         }
 
@@ -3363,6 +3442,7 @@ struct UnifiedSessionsView: View {
 	    @discardableResult
 	    private func updateCachedRows() -> Bool {
         rowsRebuildGeneration &+= 1
+        let generation = rowsRebuildGeneration
 #if DEBUG
         // Snapshot the row count NOW: Perf detail closures are evaluated lazily in end()
         // (after cachedRows is reassigned below), so capture the pre-update value in a let.
@@ -3397,6 +3477,7 @@ struct UnifiedSessionsView: View {
         }
 #endif
         guard let input = prepareRowsRebuild() else {
+            appliedRowsRebuildGeneration = generation
             applyRowsOutput(nil)
             return true
         }
@@ -3407,6 +3488,7 @@ struct UnifiedSessionsView: View {
 #if DEBUG
         Perf.end(_hbSpan)
 #endif
+        appliedRowsRebuildGeneration = generation
         applyRowsOutput(output)
         return false
 	    }
@@ -3438,6 +3520,7 @@ struct UnifiedSessionsView: View {
             defer { Perf.end(_perfSpan) }
 #endif
             guard let input = prepareRowsRebuild() else {
+                appliedRowsRebuildGeneration = generation
                 applyRowsOutput(nil)
                 completion(true, true)
                 return
@@ -3464,6 +3547,7 @@ struct UnifiedSessionsView: View {
                         completion(false, false)
                         return
                     }
+                    self.appliedRowsRebuildGeneration = generation
                     self.applyRowsOutput(output)
                     completion(false, true)
                 }

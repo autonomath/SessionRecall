@@ -232,6 +232,96 @@ final class UnifiedTableSelectionPolicyTests: XCTestCase {
             )
         )
     }
+
+    func testDefaultSelectionSelectsFirstRowWhenEmpty() {
+        XCTAssertEqual(
+            UnifiedTableSelectionPolicy.defaultSelectionCandidate(
+                currentSelectionID: nil,
+                firstRowID: "latest-codex",
+                hasUserManuallySelected: false,
+                isInitialLaunchSettling: true,
+                isSearching: false,
+                isSortedByLatestFirst: true
+            ),
+            "latest-codex"
+        )
+    }
+
+    func testDefaultSelectionPromotesToNewerTopRowDuringInitialLaunch() {
+        XCTAssertEqual(
+            UnifiedTableSelectionPolicy.defaultSelectionCandidate(
+                currentSelectionID: "early-claude-old",
+                firstRowID: "latest-codex",
+                hasUserManuallySelected: false,
+                isInitialLaunchSettling: true,
+                isSearching: false,
+                isSortedByLatestFirst: true
+            ),
+            "latest-codex"
+        )
+    }
+
+    func testDefaultSelectionReturnsNilWhenAlreadyOnTopRow() {
+        XCTAssertNil(
+            UnifiedTableSelectionPolicy.defaultSelectionCandidate(
+                currentSelectionID: "latest-codex",
+                firstRowID: "latest-codex",
+                hasUserManuallySelected: false,
+                isInitialLaunchSettling: true,
+                isSearching: false,
+                isSortedByLatestFirst: true
+            )
+        )
+    }
+
+    func testDefaultSelectionDoesNotPromoteAfterInitialLaunchSettles() {
+        XCTAssertNil(
+            UnifiedTableSelectionPolicy.defaultSelectionCandidate(
+                currentSelectionID: "opened-at-launch",
+                firstRowID: "new-background-cron-session",
+                hasUserManuallySelected: false,
+                isInitialLaunchSettling: false,
+                isSearching: false,
+                isSortedByLatestFirst: true
+            )
+        )
+    }
+
+    func testDefaultSelectionDoesNotOverrideManualSelectionDuringLaunch() {
+        XCTAssertNil(
+            UnifiedTableSelectionPolicy.defaultSelectionCandidate(
+                currentSelectionID: "user-clicked-row",
+                firstRowID: "latest-codex",
+                hasUserManuallySelected: true,
+                isInitialLaunchSettling: true,
+                isSearching: false,
+                isSortedByLatestFirst: true
+            )
+        )
+    }
+
+    func testDefaultSelectionDoesNotPromoteWhileSearchingOrCustomSorted() {
+        XCTAssertNil(
+            UnifiedTableSelectionPolicy.defaultSelectionCandidate(
+                currentSelectionID: "search-hit-1",
+                firstRowID: "latest-codex",
+                hasUserManuallySelected: false,
+                isInitialLaunchSettling: true,
+                isSearching: true,
+                isSortedByLatestFirst: true
+            )
+        )
+        XCTAssertNil(
+            UnifiedTableSelectionPolicy.defaultSelectionCandidate(
+                currentSelectionID: "early-claude-old",
+                firstRowID: "alpha-title-row",
+                hasUserManuallySelected: false,
+                isInitialLaunchSettling: true,
+                isSearching: false,
+                isSortedByLatestFirst: false
+            )
+        )
+    }
 }
 
 final class UnifiedRowsStabilityPolicyTests: XCTestCase {

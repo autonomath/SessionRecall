@@ -503,6 +503,19 @@ final class UnifiedSessionIndexer: ObservableObject {
         let favoritesSnapshot: FavoritesStore.Snapshot
         let favoritesVersion: UInt64
         let enablement: AgentEnablementSnapshot
+        let pipelineVersion: UInt64
+
+        init(lists: [SessionSource: [Session]],
+             favoritesSnapshot: FavoritesStore.Snapshot,
+             favoritesVersion: UInt64,
+             enablement: AgentEnablementSnapshot,
+             pipelineVersion: UInt64 = 0) {
+            self.lists = lists
+            self.favoritesSnapshot = favoritesSnapshot
+            self.favoritesVersion = favoritesVersion
+            self.enablement = enablement
+            self.pipelineVersion = pipelineVersion
+        }
 
         static let empty = SessionAggregationWork(
             lists: [:],
@@ -514,6 +527,13 @@ final class UnifiedSessionIndexer: ObservableObject {
     struct SessionAggregationResult {
         let sessions: [Session]
         let favoritesVersion: UInt64
+        let pipelineVersion: UInt64
+
+        init(sessions: [Session], favoritesVersion: UInt64, pipelineVersion: UInt64 = 0) {
+            self.sessions = sessions
+            self.favoritesVersion = favoritesVersion
+            self.pipelineVersion = pipelineVersion
+        }
     }
     /// Small membership key for the unified search dataset. Contains BOTH the
     /// source and the session id so the same id under different sources counts
@@ -925,6 +945,14 @@ final class UnifiedSessionIndexer: ObservableObject {
     /// republish if a fresher filter pass landed while it sorted off-main —
     /// otherwise a stale re-sorted snapshot could clobber correct membership.
     private var sessionsFilterGeneration: Int = 0
+    /// Monotonic versions tracking whether the async `allSessions -> aggregationQueue
+    /// -> backgroundIngestQueue -> sessions` pipeline has published the latest
+    /// provider updates. Prevents `LaunchState.isInitialSessionsSettled` from
+    /// flipping true when the last provider sets `launchPhase = .ready` before its
+    /// final `allSessions` array has finished flowing into `sessions`.
+    private var sourceAggregationVersion: UInt64 = 0
+    private var latestAggregatedVersion: UInt64 = 0
+    private var publishedSessionsAggregationVersion: UInt64 = 0
     
     /// Production entry point: every handle comes from the catalog's runtimes, unchanged.
     @MainActor
@@ -1008,11 +1036,13 @@ final class UnifiedSessionIndexer: ObservableObject {
             .receive(on: DispatchQueue.main)
             .map { [weak self] sourceLists, enabled, favoritesVersion -> SessionAggregationWork in
                 guard let self else { return .empty }
+                self.sourceAggregationVersion &+= 1
                 return SessionAggregationWork(
                     lists: Dictionary(uniqueKeysWithValues: zip(sources, sourceLists)),
                     favoritesSnapshot: self.favorites.snapshot(),
                     favoritesVersion: favoritesVersion,
-                    enablement: AgentEnablementSnapshot(enabled: enabled)
+                    enablement: AgentEnablementSnapshot(enabled: enabled),
+                    pipelineVersion: self.sourceAggregationVersion
                 )
             }
             .receive(on: Self.aggregationQueue)
@@ -1024,6 +1054,7 @@ final class UnifiedSessionIndexer: ObservableObject {
                 self.publishAfterCurrentUpdate { [weak self] in
                     guard let self,
                           Self.shouldPublishAggregationResult(result, currentFavoritesVersion: self.favoritesSnapshotVersion) else { return }
+                    self.latestAggregatedVersion = max(self.latestAggregatedVersion, result.pipelineVersion)
                     self.publishUnifiedAllSessions(result.sessions)
                     self.rebuildClaudeArchiveOverlay()
                 }
@@ -1119,9 +1150,13 @@ final class UnifiedSessionIndexer: ObservableObject {
         )
         let includes = $includedBySource
         Publishers.CombineLatest4(inputs, $selectedKinds.removeDuplicates(), $allSessions, includes.combineLatest(agentEnabledFlags))
+            .map { [weak self] combined in
+                (combined, self?.latestAggregatedVersion ?? 0)
+            }
             .receive(on: FeatureFlags.backgroundIngestQueue)
-            .map { [weak self] combined -> [Session] in
-                guard let self else { return [] }
+            .map { [weak self] payload -> ([Session], UInt64) in
+                guard let self else { return ([], payload.1) }
+                let (combined, aggregationVersion) = payload
                 let (input, kinds, all, combinedFlags) = combined
                 let (q, from, to, model) = input
                 let (included, enabled) = combinedFlags
@@ -1160,14 +1195,15 @@ final class UnifiedSessionIndexer: ObservableObject {
                 // Sort by the current descriptor; sort-only changes are handled by a separate
                 // subscription (below) so they don't re-run the whole filter pipeline.
                 results = self.applySort(results, descriptor: self.sortDescriptor)
-                return results
+                return (results, aggregationVersion)
             }
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] results in
+            .sink { [weak self] results, aggregationVersion in
                 guard let self else { return }
                 self.publishAfterCurrentUpdate {
                     self.sessions = results
                     self.sessionsFilterGeneration &+= 1
+                    self.publishedSessionsAggregationVersion = max(self.publishedSessionsAggregationVersion, aggregationVersion)
                     if !self.hasPublishedInitialSessions {
                         self.hasPublishedInitialSessions = true
                     }
@@ -3177,7 +3213,8 @@ final class UnifiedSessionIndexer: ObservableObject {
             sourcePhases: phases,
             overallPhase: overall,
             blockingSources: blocking,
-            hasDisplayedSessions: hasPublishedInitialSessions
+            hasDisplayedSessions: hasPublishedInitialSessions,
+            hasPendingSessionUpdates: publishedSessionsAggregationVersion < sourceAggregationVersion
         )
         publishAfterCurrentUpdate { [weak self] in
             self?.launchState = newState
@@ -3210,7 +3247,11 @@ final class UnifiedSessionIndexer: ObservableObject {
             if lhs.modifiedAt == rhs.modifiedAt { return lhs.id > rhs.id }
             return lhs.modifiedAt > rhs.modifiedAt
         }
-        return SessionAggregationResult(sessions: sessions, favoritesVersion: work.favoritesVersion)
+        return SessionAggregationResult(
+            sessions: sessions,
+            favoritesVersion: work.favoritesVersion,
+            pipelineVersion: work.pipelineVersion
+        )
     }
 
     static func mergedSessions(from work: SessionAggregationWork) -> [Session] {
@@ -3426,6 +3467,19 @@ final class UnifiedSessionIndexer: ObservableObject {
         let overallPhase: LaunchPhase
         let blockingSources: [SessionSource]
         let hasDisplayedSessions: Bool
+        let hasPendingSessionUpdates: Bool
+
+        init(sourcePhases: [SessionSource: LaunchPhase],
+             overallPhase: LaunchPhase,
+             blockingSources: [SessionSource],
+             hasDisplayedSessions: Bool,
+             hasPendingSessionUpdates: Bool = false) {
+            self.sourcePhases = sourcePhases
+            self.overallPhase = overallPhase
+            self.blockingSources = blockingSources
+            self.hasDisplayedSessions = hasDisplayedSessions
+            self.hasPendingSessionUpdates = hasPendingSessionUpdates
+        }
 
         /// SPEC §8.2: seeded from `SessionSource.allCases`. The hand-written literal this
         /// replaces named eight of the twelve sources, so `sourcePhases` started life
@@ -3434,7 +3488,8 @@ final class UnifiedSessionIndexer: ObservableObject {
             sourcePhases: Dictionary(uniqueKeysWithValues: SessionSource.allCases.map { ($0, LaunchPhase.idle) }),
             overallPhase: .idle,
             blockingSources: SessionSource.allCases,
-            hasDisplayedSessions: false
+            hasDisplayedSessions: false,
+            hasPendingSessionUpdates: false
         )
 
         var isInteractive: Bool {
@@ -3446,6 +3501,12 @@ final class UnifiedSessionIndexer: ObservableObject {
         /// the explicit blocking list can.
         var isAudienceReady: Bool {
             blockingSources.isEmpty && hasDisplayedSessions
+        }
+
+        /// True once every active source has finished its initial pass and the
+        /// merged, filtered `sessions` pipeline has published those results.
+        var isInitialSessionsSettled: Bool {
+            isAudienceReady && !hasPendingSessionUpdates
         }
 
         var statusDescription: String {

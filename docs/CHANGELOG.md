@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## SessionRecall 1.5.7 - 2026-12-23
+
+- Fixed initial launch selection so the right-hand transcript pane promotes to the newest conversation at the top of the list once active providers finish launching, instead of staying stuck on whichever small provider finished hydrating first (without interrupting manual selections, active searches, custom sorts, or later background updates).
+- Refined the SessionRecall macOS app icon and website favicon by removing the horizontal yellow bar across the `R` so the letterform stays crisp and unmistakable at Dock sizes and from afar, carrying the warm gold highlight into the circular recall arrow instead.
+
 ## SessionRecall 1.5.6 - 2026-12-23
 
 - Dramatically reduced idle and background CPU usage by pacing background session syncs to 15 minutes (OpenCode to 5 minutes), raising search re-ingest quiet and cooldown windows for already-indexed active chats (10 minutes quiet, 15–60 minutes cooldown while search continues scanning live edits directly from disk), pausing focused-transcript polling in the background, and throttling legacy Codex internal-ID backfill from 15 seconds to 6 hours.

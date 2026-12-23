@@ -354,6 +354,94 @@ final class SessionProviderCatalogTests: XCTestCase {
             hasDisplayedSessions: true
         )
         XCTAssertTrue(finished.isAudienceReady)
+        XCTAssertTrue(finished.isInitialSessionsSettled)
+
+        let pendingPipeline = LaunchState(
+            sourcePhases: [.codex: .ready, .claude: .ready],
+            overallPhase: .ready,
+            blockingSources: [],
+            hasDisplayedSessions: true,
+            hasPendingSessionUpdates: true
+        )
+        XCTAssertTrue(pendingPipeline.isAudienceReady)
+        XCTAssertFalse(pendingPipeline.isInitialSessionsSettled)
+    }
+
+    func testInitialSessionsSettledWaitsForSlowerProviderSessionsToReachUnifiedList() throws {
+        let codexPhase = CurrentValueSubject<LaunchPhase, Never>(.scanning)
+        let codexSessions = CurrentValueSubject<[Session], Never>([])
+        let claudePhase = CurrentValueSubject<LaunchPhase, Never>(.scanning)
+        let claudeSessions = CurrentValueSubject<[Session], Never>([])
+
+        var handles = FakeProviderHandles.allReady()
+        handles[.codex] = FakeProviderHandles.handle(allSessions: codexSessions, launchPhase: codexPhase)
+        handles[.claude] = FakeProviderHandles.handle(allSessions: claudeSessions, launchPhase: claudePhase)
+
+        let suiteName = "InitialSessionsSettled-\(UUID().uuidString)"
+        let scratch = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { scratch.removePersistentDomain(forName: suiteName) }
+        for source in SessionSource.allCases {
+            scratch.set(source == .codex || source == .claude, forKey: AgentEnablement.enablementKey(for: source))
+        }
+
+        let unified = UnifiedSessionIndexer(handles: handles)
+        let savedIncludeCodex = unified.includeCodex
+        let savedIncludeClaude = unified.includeClaude
+        defer {
+            unified.includeCodex = savedIncludeCodex
+            unified.includeClaude = savedIncludeClaude
+        }
+        unified.includeCodex = true
+        unified.includeClaude = true
+        unified.syncAgentEnablementFromDefaults(defaults: scratch)
+        drain(seconds: 0.3)
+
+        let olderClaude = Session(
+            id: "claude-older",
+            source: .claude,
+            startTime: Date(timeIntervalSince1970: 1_700_000_000),
+            endTime: Date(timeIntervalSince1970: 1_700_000_100),
+            model: "claude-sonnet-4",
+            filePath: "/tmp/claude-older.jsonl",
+            eventCount: 5,
+            events: []
+        )
+        let newerCodex = Session(
+            id: "codex-newer",
+            source: .codex,
+            startTime: Date(timeIntervalSince1970: 1_700_500_000),
+            endTime: Date(timeIntervalSince1970: 1_700_500_100),
+            model: "gpt-5",
+            filePath: "/tmp/codex-newer.jsonl",
+            eventCount: 5,
+            events: []
+        )
+
+        // Fast provider finishes first with an older conversation while Codex is still scanning.
+        claudeSessions.send([olderClaude])
+        claudePhase.send(.ready)
+        XCTAssertTrue(waitForCondition(timeout: 3) { unified.sessions.first?.id == olderClaude.id })
+        XCTAssertFalse(unified.launchState.isInitialSessionsSettled,
+                       "launch must not settle while Codex is still scanning")
+
+        // Observe every launchState emission: the moment `isInitialSessionsSettled` first
+        // flips true, `unified.sessions.first` must already be the slower provider's newer session.
+        var firstSessionIDWhenSettled: String?
+        let token = unified.$launchState.sink { state in
+            if state.isInitialSessionsSettled, firstSessionIDWhenSettled == nil {
+                firstSessionIDWhenSettled = unified.sessions.first?.id
+            }
+        }
+        defer { token.cancel() }
+
+        // Slower provider publishes its newer session and marks ready in the same MainActor turn.
+        codexSessions.send([newerCodex])
+        codexPhase.send(.ready)
+
+        XCTAssertTrue(waitForCondition(timeout: 3) { firstSessionIDWhenSettled != nil },
+                      "launchState never reached isInitialSessionsSettled")
+        XCTAssertEqual(firstSessionIDWhenSettled, newerCodex.id,
+                       "initial launch settled before Codex's newer session reached unified.sessions")
     }
 
     /// THE §8.1 proof. Before Task 7 the `launchPhase` pyramid combined ten of the twelve
@@ -472,12 +560,19 @@ final class SessionProviderCatalogTests: XCTestCase {
                                     source: SessionSource,
                                     on unified: UnifiedSessionIndexer,
                                     timeout: TimeInterval = 3) -> Bool {
+        waitForCondition(timeout: timeout) {
+            unified.launchState.sourcePhases[source] == phase
+        }
+    }
+
+    private func waitForCondition(timeout: TimeInterval = 3,
+                                  condition: () -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
-            if unified.launchState.sourcePhases[source] == phase { return true }
+            if condition() { return true }
             RunLoop.current.run(until: Date().addingTimeInterval(0.01))
         }
-        return unified.launchState.sourcePhases[source] == phase
+        return condition()
     }
 }
 
@@ -498,17 +593,18 @@ enum FakeProviderHandles {
         })
     }
 
-    static func handle(launchPhase: CurrentValueSubject<LaunchPhase, Never>)
+    static func handle(allSessions: CurrentValueSubject<[Session], Never> = CurrentValueSubject<[Session], Never>([]),
+                       launchPhase: CurrentValueSubject<LaunchPhase, Never>)
         -> UnifiedSessionIndexer.ProviderHandle {
         UnifiedSessionIndexer.ProviderHandle(
-            allSessions: CurrentValueSubject<[Session], Never>([]).eraseToAnyPublisher(),
+            allSessions: allSessions.eraseToAnyPublisher(),
             isIndexing: CurrentValueSubject<Bool, Never>(false).eraseToAnyPublisher(),
             isProcessingTranscripts: CurrentValueSubject<Bool, Never>(false).eraseToAnyPublisher(),
             filesProcessed: CurrentValueSubject<Int, Never>(0).eraseToAnyPublisher(),
             totalFiles: CurrentValueSubject<Int, Never>(0).eraseToAnyPublisher(),
             indexingError: CurrentValueSubject<String?, Never>(nil).eraseToAnyPublisher(),
             launchPhase: launchPhase.eraseToAnyPublisher(),
-            currentSessions: { [] },
+            currentSessions: { allSessions.value },
             currentIsIndexing: { false },
             currentLaunchPhase: { launchPhase.value },
             searchIdentitySnapshots: .notApplicable,
