@@ -675,6 +675,7 @@ struct UnifiedSessionsView: View {
     @StateObject private var searchCoordinator: SearchCoordinator
     @StateObject private var datasetSearchRestartCoalescer = SearchDatasetRestartCoalescer()
     @StateObject private var focusCoordinator = WindowFocusCoordinator()
+    @StateObject private var headerDragGate = SessionTableHeaderDragGate()
     @StateObject private var searchState = UnifiedSearchState()
     @StateObject private var windowCommands: SessionWindowCommands
     // Debounced selection-propagation task (see handleSelectionChange). Key-repeat
@@ -1290,6 +1291,7 @@ struct UnifiedSessionsView: View {
             reorderGeneration: tableReorderGeneration
         )
 	        return ZStack(alignment: .bottom) {
+		        SessionTableHeaderDragHold(gate: headerDragGate) {
 		        Table(
                     cachedRows,
                     selection: tableSingleSelection,
@@ -1408,6 +1410,7 @@ struct UnifiedSessionsView: View {
             // Removed separate Refresh column to avoid churn
 	        }
 	        .id(tableIdentity)
+	        }
 	        .background(
                 SessionTableScrollBridge(
                     targetRowIndex: selectedRowIndexInCachedRows,
@@ -1419,7 +1422,8 @@ struct UnifiedSessionsView: View {
                 SessionTableColumnBridge(
                     columnVisibility: columnVisibility,
                     modifiedDisplay: modifiedDisplay,
-                    tableIdentity: tableIdentity
+                    tableIdentity: tableIdentity,
+                    headerDragGate: headerDragGate
                 )
             )
 	        .tableStyle(.inset(alternatesRowBackgrounds: false))
@@ -7436,6 +7440,86 @@ private struct SessionTableScrollBridge: NSViewRepresentable {
     }
 }
 
+/// Tells the session list when one of its column headers is being dragged, and asks for one
+/// redraw after the drag if an update was held back.
+final class SessionTableHeaderDragGate: ObservableObject {
+    weak var tableView: NSTableView?
+    @Published private(set) var releaseCount = 0
+    private var isWaitingForDragEnd = false
+
+    var isDragging: Bool {
+        (tableView?.headerView?.draggedColumn ?? -1) >= 0
+    }
+
+    /// Returns true when the update must wait for the current header drag to end.
+    func holdUpdateIfDragging() -> Bool {
+        guard isDragging else { return false }
+        waitForDragEnd()
+        return true
+    }
+
+    private func waitForDragEnd() {
+        guard !isWaitingForDragEnd else { return }
+        isWaitingForDragEnd = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard let self else { return }
+            self.isWaitingForDragEnd = false
+            if self.isDragging {
+                self.waitForDragEnd()
+            } else {
+                self.releaseCount += 1
+            }
+        }
+    }
+}
+
+/// Keeps the session `Table` from updating while a column header is dragged.
+///
+/// During the drag AppKit moves that column's cells out of their rows, and SwiftUI only learns
+/// the new column order at the drop. An update before the drop makes SwiftUI restore the old
+/// order, which leaves cells outside their rows. The next column layout then raises
+/// `NSGenericException` ("no common ancestor") and ends the app.
+struct SessionTableHeaderDragHold<Content: View>: View {
+    private final class Snapshot {
+        let content: Content
+        init(_ content: Content) { self.content = content }
+    }
+
+    private final class LastShown {
+        var snapshot: Snapshot?
+    }
+
+    /// Takes only a reference, so SwiftUI skips it, and the table inside, while it gets the same one.
+    /// `.equatable()` did not do this reliably: SwiftUI never called `==` for the table's type.
+    private struct SnapshotView: View {
+        let snapshot: Snapshot
+        var body: some View { snapshot.content }
+    }
+
+    private let gate: SessionTableHeaderDragGate
+    private let latest: Snapshot
+    @State private var lastShown = LastShown()
+
+    // Build the content here so its state reads belong to the parent view. Reads made in a
+    // child's body would update the table without going through this view.
+    init(gate: SessionTableHeaderDragGate, @ViewBuilder content: () -> Content) {
+        self.gate = gate
+        self.latest = Snapshot(content())
+    }
+
+    var body: some View {
+        SnapshotView(snapshot: snapshotToShow())
+    }
+
+    private func snapshotToShow() -> Snapshot {
+        if let shown = lastShown.snapshot, gate.holdUpdateIfDragging() {
+            return shown
+        }
+        lastShown.snapshot = latest
+        return latest
+    }
+}
+
 /// Bridges the SwiftUI `Table`'s backing `NSTableView` so the rightmost visible column
 /// stays anchored to the trailing edge of the list pane while `Session` expands and
 /// shrinks with window/pane resizes, and non-flex column widths persist across sorts,
@@ -7444,6 +7528,7 @@ struct SessionTableColumnBridge: NSViewRepresentable {
     let columnVisibility: ColumnVisibilityStore
     let modifiedDisplay: SessionIndexer.ModifiedDisplay
     let tableIdentity: String
+    var headerDragGate: SessionTableHeaderDragGate? = nil
 
     final class AnchorView: NSView {
         var onAttach: (() -> Void)?
@@ -7458,11 +7543,20 @@ struct SessionTableColumnBridge: NSViewRepresentable {
     }
 
     final class Coordinator: NSObject {
+        /// Column widths when a divider drag began.
+        private struct ResizeDrag {
+            let resizedColumn: ColumnVisibilityStore.Column
+            let flexColumn: ColumnVisibilityStore.Column
+            let startColumns: [SessionTableColumnLayout.LiveColumn]
+            let startGap: CGFloat
+        }
+
         weak var observedTable: NSTableView?
         private var notificationObservers: [NSObjectProtocol] = []
         private var kvoObservations: [NSKeyValueObservation] = []
         private var mouseUpMonitor: Any?
         private var isApplyingLayout = false
+        private var resizeDrag: ResizeDrag?
         private var lastAppliedViewportWidth: CGFloat = 0
         private var lastModifiedDisplay: SessionIndexer.ModifiedDisplay?
         private var lastChangeToken: UUID?
@@ -7487,6 +7581,7 @@ struct SessionTableColumnBridge: NSViewRepresentable {
                 NSEvent.removeMonitor(monitor)
                 mouseUpMonitor = nil
             }
+            resizeDrag = nil
             lastAppliedViewportWidth = 0
         }
 
@@ -7643,6 +7738,14 @@ struct SessionTableColumnBridge: NSViewRepresentable {
             }
 
             for tableColumn in tableView.tableColumns {
+                // AppKit posts columnDidResize only when the divider is released.
+                kvoObservations.append(
+                    tableColumn.observe(\.width, options: [.old]) { [weak self, weak tableView] tableColumn, change in
+                        guard let self, let tableView, self.observedTable === tableView,
+                              let oldWidth = change.oldValue else { return }
+                        self.handleLiveResize(of: tableColumn, oldWidth: oldWidth, in: tableView)
+                    }
+                )
                 kvoObservations.append(
                     tableColumn.observe(\.isHidden, options: [.old, .new]) { [weak self, weak tableView] _, change in
                         guard change.oldValue != change.newValue else { return }
@@ -7660,8 +7763,116 @@ struct SessionTableColumnBridge: NSViewRepresentable {
             }
         }
 
+        /// Keeps the rightmost column at the trailing edge on every step of a divider drag.
+        private func handleLiveResize(of tableColumn: NSTableColumn, oldWidth: CGFloat, in tableView: NSTableView) {
+            guard !isApplyingLayout,
+                  let resizedIndex = tableView.headerView?.resizedColumn,
+                  tableView.tableColumns.indices.contains(resizedIndex),
+                  tableView.tableColumns[resizedIndex] === tableColumn,
+                  tableView.columnAutoresizingStyle == .noColumnAutoresizing,
+                  let resizedColumn = ColumnVisibilityStore.Column.fromHeaderTitle(tableColumn.title) else {
+                return
+            }
+            let visiblePairs = Self.visibleColumnPairs(in: tableView)
+            if resizeDrag?.resizedColumn != resizedColumn {
+                resizeDrag = makeResizeDrag(
+                    of: resizedColumn,
+                    startWidth: oldWidth,
+                    visiblePairs: visiblePairs,
+                    in: tableView
+                )
+                scheduleRefitAfterMouseUp(for: tableView)
+            }
+            guard let drag = resizeDrag else { return }
+
+            let widths = SessionTableColumnLayout.solveLiveResize(
+                startColumns: drag.startColumns,
+                resizedColumn: resizedColumn,
+                proposedWidth: tableColumn.width,
+                flexColumn: drag.flexColumn,
+                startGap: drag.startGap
+            )
+            isApplyingLayout = true
+            defer { isApplyingLayout = false }
+            for pair in visiblePairs {
+                guard let width = widths[pair.column], abs(pair.tableColumn.width - width) > 0.01 else { continue }
+                if width > pair.tableColumn.maxWidth {
+                    pair.tableColumn.maxWidth = width
+                }
+                pair.tableColumn.width = width
+            }
+        }
+
+        private func makeResizeDrag(
+            of resizedColumn: ColumnVisibilityStore.Column,
+            startWidth: CGFloat,
+            visiblePairs: [(index: Int, tableColumn: NSTableColumn, column: ColumnVisibilityStore.Column)],
+            in tableView: NSTableView
+        ) -> ResizeDrag? {
+            let viewportWidth = Self.availableViewportWidth(for: tableView)
+            guard viewportWidth > 0,
+                  let first = visiblePairs.first, let last = visiblePairs.last,
+                  let resized = visiblePairs.first(where: { $0.column == resizedColumn }),
+                  let flexColumn = ColumnVisibilityStore.Column.flexibleColumn(in: visiblePairs.map(\.column)) else {
+                return nil
+            }
+            // The resized column already has its first new width here, so add that step back.
+            let currentGap = (viewportWidth - tableView.rect(ofColumn: first.index).minX)
+                - tableView.rect(ofColumn: last.index).maxX
+            return ResizeDrag(
+                resizedColumn: resizedColumn,
+                flexColumn: flexColumn,
+                startColumns: visiblePairs.map { pair in
+                    SessionTableColumnLayout.LiveColumn(
+                        column: pair.column,
+                        minWidth: pair.tableColumn.minWidth,
+                        maxWidth: pair.column.widthSpec(modifiedDisplay: currentModifiedDisplay).max,
+                        currentWidth: pair.column == resizedColumn ? startWidth : pair.tableColumn.width
+                    )
+                },
+                startGap: currentGap + (resized.tableColumn.width - startWidth)
+            )
+        }
+
+        /// Saves the widths on screen, so the refit after the drag keeps them. That includes columns
+        /// a narrow pane had squeezed below their saved width. The flex column is never saved.
+        private func finishResizeDrag(in tableView: NSTableView) {
+            guard let drag = resizeDrag else { return }
+            resizeDrag = nil
+            guard let store = columnVisibility else { return }
+            let visiblePairs = Self.visibleColumnPairs(in: tableView)
+            let startWidths = Dictionary(uniqueKeysWithValues: drag.startColumns.map { ($0.column, $0.currentWidth) })
+            guard visiblePairs.contains(where: { pair in
+                abs(pair.tableColumn.width - (startWidths[pair.column] ?? pair.tableColumn.width)) > 0.5
+            }) else { return }
+            for pair in visiblePairs where pair.column != drag.flexColumn {
+                let width = pair.tableColumn.width
+                let saved = store.effectiveWidth(for: pair.column, modifiedDisplay: currentModifiedDisplay)
+                if abs(width - saved) > 0.5 {
+                    store.recordUserWidth(width, for: pair.column)
+                }
+            }
+        }
+
         private func handleColumnDidResize(note: Notification, tableView: NSTableView) {
             guard !isApplyingLayout else { return }
+            if resizeDrag != nil {
+                // handleLiveResize already set the widths. The mouse-up monitor misses the release
+                // when AppKit tracks the drag in its own event loop, so finish from here too.
+                if (NSEvent.pressedMouseButtons & 1) == 0 {
+                    DispatchQueue.main.async { [weak self, weak tableView] in
+                        guard let self, let tableView, self.observedTable === tableView,
+                              self.resizeDrag != nil, let store = self.columnVisibility else { return }
+                        self.finishResizeDrag(in: tableView)
+                        self.refitLayout(
+                            for: tableView,
+                            columnVisibility: store,
+                            modifiedDisplay: self.currentModifiedDisplay
+                        )
+                    }
+                }
+                return
+            }
             guard let store = columnVisibility, observedResetToken == store.layoutResetToken else {
                 return
             }
@@ -7771,6 +7982,7 @@ struct SessionTableColumnBridge: NSViewRepresentable {
                     DispatchQueue.main.async { [weak self, weak tableView] in
                         guard let self, let tableView, self.observedTable === tableView,
                               let store = self.columnVisibility else { return }
+                        self.finishResizeDrag(in: tableView)
                         self.refitLayout(
                             for: tableView,
                             columnVisibility: store,
@@ -7787,7 +7999,8 @@ struct SessionTableColumnBridge: NSViewRepresentable {
             columnVisibility: ColumnVisibilityStore,
             modifiedDisplay: SessionIndexer.ModifiedDisplay
         ) {
-            guard !isApplyingLayout else { return }
+            // A divider drag refits once it ends.
+            guard !isApplyingLayout, resizeDrag == nil else { return }
             isApplyingLayout = true
             defer { isApplyingLayout = false }
 
@@ -7930,16 +8143,19 @@ struct SessionTableColumnBridge: NSViewRepresentable {
         let store = columnVisibility
         let display = modifiedDisplay
         let coordinator = context.coordinator
+        let gate = headerDragGate
 
-        let attach: () -> Void = { [weak nsView] in
+        let attach: () -> Void = { [weak nsView, weak gate] in
             guard let nsView else { return }
             if let tableView = Self.findSessionTableView(from: nsView) {
+                gate?.tableView = tableView
                 coordinator.configure(tableView: tableView, columnVisibility: store, modifiedDisplay: display)
             } else {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak nsView] in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak nsView, weak gate] in
                     guard let nsView, let tableView = Self.findSessionTableView(from: nsView) else {
                         return
                     }
+                    gate?.tableView = tableView
                     coordinator.configure(tableView: tableView, columnVisibility: store, modifiedDisplay: display)
                 }
             }

@@ -712,4 +712,352 @@ final class ColumnVisibilityStoreTests: XCTestCase {
         XCTAssertEqual(column(.project, in: tv).width, 106, accuracy: 0.5)
         XCTAssertEqual(column(.size, in: tv).width, 52, accuracy: 0.5)
     }
+
+    /// A list update while a column header is dragged made SwiftUI restore the old column order
+    /// and left cells outside their rows. The next column layout then crashed the app with
+    /// "no common ancestor" (1.5.8). The update must wait for the drop.
+    func testListUpdateDuringColumnHeaderDragWaitsForDrop() throws {
+        final class RowModel: ObservableObject {
+            @Published var rows: [Session] = []
+        }
+
+        struct HarnessView: View {
+            @ObservedObject var store: ColumnVisibilityStore
+            @ObservedObject var model: RowModel
+            @StateObject private var gate = SessionTableHeaderDragGate()
+
+            var body: some View {
+                let titleW = ColumnVisibilityStore.Column.title.widthSpec()
+                let msgsW = ColumnVisibilityStore.Column.messages.widthSpec()
+                let sizeW = ColumnVisibilityStore.Column.size.widthSpec()
+                SessionTableHeaderDragHold(gate: gate) {
+                Table(model.rows, columnCustomization: Binding(
+                    get: {
+                        _ = store.customizationRevision
+                        return store.tableCustomization
+                    },
+                    set: { store.applyTableCustomization($0) }
+                )) {
+                    TableColumn("Session") { (s: Session) in Text(s.listTitle).lineLimit(1) }
+                        .width(min: titleW.min, ideal: titleW.ideal, max: titleW.max)
+                        .customizationID(ColumnVisibilityStore.Column.title.customizationID)
+                    TableColumn("Msgs") { (s: Session) in Text("\(s.messageCount)").lineLimit(1).truncationMode(.tail) }
+                        .width(min: msgsW.min, ideal: msgsW.ideal, max: msgsW.max)
+                        .customizationID(ColumnVisibilityStore.Column.messages.customizationID)
+                    TableColumn("Size") { _ in Text("12 KB").lineLimit(1).truncationMode(.tail) }
+                        .width(min: sizeW.min, ideal: sizeW.ideal, max: sizeW.max)
+                        .customizationID(ColumnVisibilityStore.Column.size.customizationID)
+                }
+                }
+                .background(
+                    SessionTableColumnBridge(
+                        columnVisibility: store,
+                        modifiedDisplay: .relative,
+                        tableIdentity: "drag",
+                        headerDragGate: gate
+                    )
+                )
+                .tableStyle(.inset(alternatesRowBackgrounds: false))
+            }
+        }
+
+        func detachedCellCount(in table: NSTableView) -> Int {
+            var count = 0
+            table.enumerateAvailableRowViews { rowView, row in
+                for column in 0..<table.numberOfColumns {
+                    if let cell = table.view(atColumn: column, row: row, makeIfNecessary: false),
+                       !cell.isDescendant(of: rowView) {
+                        count += 1
+                    }
+                }
+            }
+            return count
+        }
+
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ColumnVisibilityStore(defaults: defaults)
+        let model = RowModel()
+        model.rows = makeDragRows(40)
+
+        let window = makeQuietPanel(width: 700)
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: HarnessView(store: store, model: model))
+        window.orderBack(nil)
+        pumpEvents(0.5)
+
+        let table = try XCTUnwrap(window.contentView.flatMap { findDragTable(in: $0) })
+        let header = try XCTUnwrap(table.headerView)
+        let sizeIndex = try XCTUnwrap(table.tableColumns.firstIndex { $0.title == "Size" })
+        let startX = header.headerRect(ofColumn: sizeIndex).midX
+        let endX = header.headerRect(ofColumn: 0).minX + 20
+
+        var draggedColumnDuringDrag = -1
+        var steps: [() throws -> Void] = [{ try self.postMouse(.leftMouseDown, x: startX, in: header) }]
+        for step in 1...20 {
+            steps.append { try self.postMouse(.leftMouseDragged, x: startX + (endX - startX) * CGFloat(step) / 20, in: header) }
+        }
+        steps.append {
+            draggedColumnDuringDrag = header.draggedColumn
+            model.rows = self.makeDragRows(3)
+        }
+        for _ in 0..<5 { steps.append {} }
+        steps.append {
+            XCTAssertEqual(table.tableColumns.first?.title, "Size", "The update undid the drag")
+            XCTAssertEqual(table.numberOfRows, 40, "The update reached the table during the drag")
+        }
+        steps.append { try self.postMouse(.leftMouseUp, x: endX, in: header) }
+        run(steps)
+
+        XCTAssertGreaterThanOrEqual(draggedColumnDuringDrag, 0, "The header drag did not start")
+        XCTAssertEqual(header.draggedColumn, -1)
+        XCTAssertEqual(table.tableColumns.first?.title, "Size")
+        XCTAssertEqual(table.numberOfRows, 3)
+        XCTAssertEqual(detachedCellCount(in: table), 0)
+
+        // Any width change crashed here while cells were detached.
+        let session = try XCTUnwrap(table.tableColumns.first { $0.title == "Session" })
+        let widthBefore = session.width
+        window.setContentSize(NSSize(width: 900, height: 400))
+        pumpEvents(0.3)
+        XCTAssertEqual(session.width, widthBefore + 200, accuracy: 1.5)
+        XCTAssertEqual(detachedCellCount(in: table), 0)
+    }
+
+    func testLiveResizeKeepsTrailingEdgeAndReturnsToStart() {
+        let start: [SessionTableColumnLayout.LiveColumn] = [
+            .init(column: .source, minWidth: 24, maxWidth: 240, currentWidth: 40),
+            .init(column: .title, minWidth: 60, maxWidth: 10_000, currentWidth: 400),
+            .init(column: .modified, minWidth: 24, maxWidth: 280, currentWidth: 67),
+            .init(column: .project, minWidth: 24, maxWidth: 500, currentWidth: 106),
+            .init(column: .size, minWidth: 24, maxWidth: 180, currentWidth: 52)
+        ]
+        let startSum = start.reduce(CGFloat(0)) { $0 + $1.currentWidth }
+
+        func solve(_ column: ColumnVisibilityStore.Column, _ width: CGFloat) -> [ColumnVisibilityStore.Column: CGFloat] {
+            SessionTableColumnLayout.solveLiveResize(
+                startColumns: start,
+                resizedColumn: column,
+                proposedWidth: width,
+                flexColumn: .title,
+                startGap: 0
+            )
+        }
+
+        for column in start {
+            for delta in [-500, -30, 0, 30, 500] as [CGFloat] {
+                let widths = solve(column.column, column.currentWidth + delta)
+                XCTAssertEqual(
+                    widths.values.reduce(0, +), startSum, accuracy: 0.01,
+                    "\(column.column) moved the trailing edge at \(delta)"
+                )
+                for other in start {
+                    XCTAssertGreaterThanOrEqual(widths[other.column] ?? 0, other.minWidth)
+                }
+            }
+            let unchanged = solve(column.column, column.currentWidth)
+            for other in start {
+                XCTAssertEqual(unchanged[other.column] ?? 0, other.currentWidth, accuracy: 0.01)
+            }
+        }
+
+        // The rightmost column grows at its leading edge, and Session makes the room.
+        let wideSize = solve(.size, 92)
+        XCTAssertEqual(wideSize[.size] ?? 0, 92, accuracy: 0.01)
+        XCTAssertEqual(wideSize[.title] ?? 0, 360, accuracy: 0.01)
+        XCTAssertEqual(wideSize[.project] ?? 0, 106, accuracy: 0.01)
+    }
+
+    /// AppKit reports a divider drag only at the release, so columns to the right used to slide
+    /// past the trailing edge during the drag and jump back afterwards.
+    func testDividerDragShowsTheSameWidthsBeforeAndAfterRelease() throws {
+        struct HarnessView: View {
+            @ObservedObject var store: ColumnVisibilityStore
+            let rows: [Session]
+
+            var body: some View {
+                let titleW = ColumnVisibilityStore.Column.title.widthSpec()
+                let dateW = ColumnVisibilityStore.Column.modified.widthSpec()
+                let sizeW = ColumnVisibilityStore.Column.size.widthSpec()
+                Table(rows, columnCustomization: Binding(
+                    get: {
+                        _ = store.customizationRevision
+                        return store.tableCustomization
+                    },
+                    set: { store.applyTableCustomization($0) }
+                )) {
+                    TableColumn("Session") { (s: Session) in Text(s.listTitle).lineLimit(1) }
+                        .width(min: titleW.min, ideal: titleW.ideal, max: titleW.max)
+                        .customizationID(ColumnVisibilityStore.Column.title.customizationID)
+                    TableColumn("Date") { (s: Session) in Text(s.modifiedRelative).lineLimit(1) }
+                        .width(min: dateW.min, ideal: dateW.ideal, max: dateW.max)
+                        .customizationID(ColumnVisibilityStore.Column.modified.customizationID)
+                    TableColumn("Size") { _ in Text("12 KB").lineLimit(1) }
+                        .width(min: sizeW.min, ideal: sizeW.ideal, max: sizeW.max)
+                        .customizationID(ColumnVisibilityStore.Column.size.customizationID)
+                }
+                .background(
+                    SessionTableColumnBridge(columnVisibility: store, modifiedDisplay: .relative, tableIdentity: "resize")
+                )
+                .tableStyle(.inset(alternatesRowBackgrounds: false))
+            }
+        }
+
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ColumnVisibilityStore(defaults: defaults)
+        store.recordUserWidth(120, for: .modified)
+        store.recordUserWidth(60, for: .size)
+
+        let window = makeQuietPanel(width: 700)
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: HarnessView(store: store, rows: makeDragRows(40)))
+        window.orderBack(nil)
+        pumpEvents(0.5)
+
+        let table = try XCTUnwrap(window.contentView.flatMap { findDragTable(in: $0) })
+        let header = try XCTUnwrap(table.headerView)
+
+        func rightEdges() -> [CGFloat] {
+            (0..<table.numberOfColumns).map { table.rect(ofColumn: $0).maxX }
+        }
+
+        func drag(_ title: String, by distance: CGFloat) throws {
+            let index = try XCTUnwrap(table.tableColumns.firstIndex { $0.title == title })
+            let startEdges = rightEdges()
+            let trailingEdge = try XCTUnwrap(startEdges.last)
+            let startX = header.headerRect(ofColumn: index).maxX - 1
+            var liveEdges: [CGFloat] = []
+            var resizedDuringDrag = -1
+
+            var steps: [() throws -> Void] = [{ try self.postMouse(.leftMouseDown, x: startX, in: header) }]
+            for step in 1...15 {
+                steps.append {
+                    try self.postMouse(.leftMouseDragged, x: startX + distance * CGFloat(step) / 15, in: header)
+                }
+                steps.append {
+                    XCTAssertEqual(
+                        rightEdges().last ?? 0, trailingEdge, accuracy: 1,
+                        "\(title) moved the trailing edge during the drag"
+                    )
+                }
+            }
+            steps.append {
+                resizedDuringDrag = header.resizedColumn
+                liveEdges = rightEdges()
+            }
+            steps.append { try self.postMouse(.leftMouseUp, x: startX + distance, in: header) }
+            run(steps)
+
+            XCTAssertEqual(resizedDuringDrag, index, "The \(title) divider drag did not start")
+            XCTAssertNotEqual(liveEdges, startEdges, "The \(title) divider drag changed nothing")
+            for (live, final) in zip(liveEdges, rightEdges()) {
+                XCTAssertEqual(live, final, accuracy: 1, "\(title) columns jumped at the release")
+            }
+        }
+
+        func width(_ title: String) throws -> CGFloat {
+            try XCTUnwrap(table.tableColumns.first { $0.title == title }).width
+        }
+
+        try drag("Session", by: 40)
+        try drag("Session", by: -60)
+        try drag("Date", by: 20)
+        try drag("Size", by: 30)
+        try drag("Size", by: -20)
+        XCTAssertEqual(store.savedWidth(for: .modified) ?? 0, try width("Date"), accuracy: 1)
+        XCTAssertEqual(store.savedWidth(for: .size) ?? 0, try width("Size"), accuracy: 1)
+        XCTAssertNil(store.savedWidth(for: .title))
+
+        // Squeeze the columns below their saved widths. A drag must keep what is on screen.
+        store.recordUserWidth(260, for: .modified)
+        store.recordUserWidth(160, for: .size)
+        window.setContentSize(NSSize(width: 330, height: 400))
+        pumpEvents(0.3)
+        XCTAssertLessThan(try width("Date"), 250)
+        try drag("Date", by: 30)
+    }
+
+    // MARK: - Header drag helpers
+
+    /// Header drags need a key window. This one reports being key without taking focus.
+    private final class QuietPanel: NSPanel {
+        override var canBecomeKey: Bool { false }
+        override var canBecomeMain: Bool { false }
+        override var isKeyWindow: Bool { true }
+        override var isMainWindow: Bool { true }
+    }
+
+    private func makeQuietPanel(width: CGFloat) -> NSPanel {
+        let window = QuietPanel(
+            contentRect: NSRect(x: -4000, y: -4000, width: width, height: 400),
+            styleMask: [.titled, .resizable, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        return window
+    }
+
+    private func makeDragRows(_ count: Int) -> [Session] {
+        (0..<count).map { index in
+            Session(
+                id: "s\(index)",
+                source: .codex,
+                startTime: Date(timeIntervalSinceNow: -Double(index + 2) * 3600),
+                endTime: Date(timeIntervalSinceNow: -Double(index + 1) * 3600),
+                model: nil,
+                filePath: "/tmp/s\(index).jsonl",
+                eventCount: 4,
+                events: [],
+                cwd: "/tmp/DemoRepo",
+                repoName: "DemoRepo",
+                lightweightTitle: "Session row \(index)"
+            )
+        }
+    }
+
+    private func findDragTable(in root: NSView) -> NSTableView? {
+        if let table = root as? NSTableView { return table }
+        return root.subviews.lazy.compactMap { self.findDragTable(in: $0) }.first
+    }
+
+    private func pumpEvents(_ seconds: TimeInterval) {
+        let deadline = Date(timeIntervalSinceNow: seconds)
+        while Date() < deadline {
+            if let event = NSApp.nextEvent(
+                matching: .any,
+                until: min(deadline, Date(timeIntervalSinceNow: 0.01)),
+                inMode: .default,
+                dequeue: true
+            ) {
+                NSApp.sendEvent(event)
+            }
+        }
+    }
+
+    private func postMouse(_ type: NSEvent.EventType, x: CGFloat, in header: NSTableHeaderView) throws {
+        let event = try XCTUnwrap(NSEvent.mouseEvent(
+            with: type,
+            location: header.convert(NSPoint(x: x, y: header.bounds.midY), to: nil),
+            modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: try XCTUnwrap(header.window).windowNumber,
+            context: nil,
+            eventNumber: 1,
+            clickCount: 1,
+            pressure: type == .leftMouseUp ? 0 : 1
+        ))
+        NSApp.postEvent(event, atStart: false)
+    }
+
+    /// AppKit can run its own event loop during a drag, so every step is scheduled up front.
+    private func run(_ steps: [() throws -> Void]) {
+        for (index, step) in steps.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03 * Double(index + 1)) {
+                do { try step() } catch { XCTFail("Drag step \(index) failed: \(error)") }
+            }
+        }
+        pumpEvents(0.03 * Double(steps.count) + 0.5)
+    }
 }

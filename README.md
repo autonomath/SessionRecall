@@ -7,7 +7,7 @@
 <p align="center"><b>Find the AI coding session you remember — and jump straight back into it.</b><br>A free Mac app for everything your coding agents have done, with a global shortcut and ranked search that beats searching inside your own harness.</p>
 
 <p align="center">
-  <a href="https://github.com/autonomath/SessionRecall/releases/latest"><b>Download SessionRecall 1.5.8</b></a>
+  <a href="https://github.com/autonomath/SessionRecall/releases/latest"><b>Download SessionRecall 1.5.9</b></a>
   ·
   <a href="https://autonomath.github.io/SessionRecall/">Website</a>
   ·
@@ -114,7 +114,7 @@ Cline CLI and Cline Desktop support comes from Agent Sessions 5.4. DeepSeek Harn
 
 ## Install
 
-1. Download **SessionRecall-1.5.8.dmg** from the [latest release](https://github.com/autonomath/SessionRecall/releases/latest).
+1. Download **SessionRecall-1.5.9.dmg** from the [latest release](https://github.com/autonomath/SessionRecall/releases/latest).
 2. Open it and drag SessionRecall to Applications. The app is signed with a Developer ID and notarized by Apple.
 3. Open SessionRecall. It finds your agents' session folders and builds its search index in the background. You can browse and search while it works.
 

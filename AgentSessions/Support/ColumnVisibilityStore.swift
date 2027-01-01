@@ -524,6 +524,56 @@ enum SessionTableColumnLayout {
         return result
     }
 
+    /// Widths to show while a column divider is being dragged, so the list looks the same during
+    /// the drag as after it, with the rightmost column ending at the trailing edge.
+    ///
+    /// Always solves from the widths at the start of the drag. Moving the pointer back therefore
+    /// restores every column, whatever happened in between.
+    static func solveLiveResize(
+        startColumns: [LiveColumn],
+        resizedColumn: ColumnVisibilityStore.Column,
+        proposedWidth: CGFloat,
+        flexColumn: ColumnVisibilityStore.Column,
+        startGap: CGFloat
+    ) -> [ColumnVisibilityStore.Column: CGFloat] {
+        var widths = Dictionary(uniqueKeysWithValues: startColumns.map { ($0.column, $0.currentWidth) })
+        guard let resizedIndex = startColumns.firstIndex(where: { $0.column == resizedColumn }),
+              let flex = startColumns.first(where: { $0.column == flexColumn }) else {
+            return widths
+        }
+        let start = startColumns[resizedIndex]
+        let proposed = min(max(proposedWidth, start.minWidth), max(start.maxWidth, start.currentWidth))
+
+        // The rightmost column's outer edge is the trailing edge, so it grows and shrinks at its
+        // leading edge and the flex column takes the difference.
+        if resizedIndex == startColumns.count - 1 {
+            guard resizedColumn != flexColumn else { return widths }
+            let room = max(0, flex.currentWidth + startGap - flex.minWidth)
+            let delta = min(proposed - start.currentWidth, room)
+            widths[resizedColumn] = start.currentWidth + delta
+            widths[flexColumn] = max(flex.minWidth, flex.currentWidth + startGap - delta)
+            return widths
+        }
+
+        widths[resizedColumn] = proposed
+        var columns = startColumns
+        columns[resizedIndex] = LiveColumn(
+            column: start.column,
+            minWidth: start.minWidth,
+            maxWidth: start.maxWidth,
+            currentWidth: proposed
+        )
+        let resolution = solveUserResize(
+            columns: columns,
+            resizedColumn: resizedColumn,
+            oldWidth: start.currentWidth,
+            flexColumn: flexColumn,
+            trailingGap: startGap - (proposed - start.currentWidth)
+        )
+        widths.merge(resolution.widthUpdates) { _, updated in updated }
+        return widths
+    }
+
     /// Resolves a manual column divider drag so the rightmost column stays anchored to
     /// the trailing edge without moving any column to the left of the dragged divider.
     static func solveUserResize(

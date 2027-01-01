@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## SessionRecall 1.5.9 - 2027-01-01
+
+- Fixed a crash when the session list updated while a column header was being dragged. The list now waits for the drop before it updates, so the column also stays where you drop it.
+- Resizing a column now shows the final layout while you drag. The last column stays at the right edge the whole time, and nothing jumps when you let go. If the list is too narrow for the saved widths, the widths you see when you let go are the ones that are saved.
+
 ## SessionRecall 1.5.8 - 2026-12-23
 
 - Added **Settings → General → Return & Double-Click** to control what pressing Return, double-clicking a session, or pressing `⌘O` does across major harnesses: choose **Open or resume in agent**, **Copy resume command**, or **Do nothing (browse only)**.
